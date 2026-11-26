@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Histórico do Modelo | Brasileirão 2026</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/logo_brasileirao.png') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+  <script>
+    (function () {
+      const temaSalvo = localStorage.getItem("tema_preditor_2026");
+      if (temaSalvo === "dark") {
+        document.documentElement.setAttribute("data-theme", "dark");
+      }
+    })();
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-container">
+      <div class="brand-wrap">
+        <img src="{{ url_for('static', filename='img/logo_brasileirao.png') }}" alt="Logo Brasileirão" class="brand-logo" />
+        <div class="brand">
+          <h1>Histórico do Modelo</h1>
+          <p class="subtitle">Previsões de Poisson e Monte Carlo comparadas aos resultados reais</p>
+        </div>
+      </div>
+
+      <div class="actions-bar">
+        <select id="select-snapshot" class="snapshot-select" aria-label="Selecionar Snapshot"></select>
+        <button id="btn-salvar-snapshot" class="btn btn-primary" type="button" title="Congela as previsões da base atual em um novo snapshot">
+          Salvar snapshot
+        </button>
+        <a href="/" class="btn btn-outline">Voltar ao simulador</a>
+        <button id="btn-tema" class="btn-theme-icon" type="button" title="Alternar entre Modo Claro e Modo Escuro" aria-label="Alternar tema">
+          <svg class="icon-moon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+          <svg class="icon-sun" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="5"></circle>
+            <line x1="12" y1="1" x2="12" y2="3"></line>
+            <line x1="12" y1="21" x2="12" y2="23"></line>
+            <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+            <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+            <line x1="1" y1="12" x2="3" y2="12"></line>
+            <line x1="21" y1="12" x2="23" y2="12"></line>
+            <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+            <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="control-layout">
+    <div id="feedback-snapshot" class="feedback-banner" hidden></div>
+
+    <!-- FAIXA EDITORIAL DE MÉTRICAS -->
+    <section class="kpi-strip" aria-label="Indicadores de desempenho">
+      <article class="kpi-cell">
+        <div class="kpi-label">Recorte</div>
+        <div class="kpi-value" id="kpi-jogos-marco">-</div>
+        <div class="kpi-meta" id="kpi-data-snapshot">Carregando histórico...</div>
+        <div class="kpi-subdetail" id="kpi-medias-liga"></div>
+      </article>
+
+      <article class="kpi-cell">
+        <div class="kpi-label">Jogos avaliados</div>
+        <div class="kpi-value" id="kpi-auditados-valor">-</div>
+        <div class="kpi-progress-track">
+          <div class="kpi-progress-fill" id="kpi-progresso-barra" style="width: 0%;"></div>
+        </div>
+        <div class="kpi-meta" id="kpi-pendentes-texto">Aguardando dados...</div>
+      </article>
+
+      <article class="kpi-cell">
+        <div class="kpi-label">Acerto 1X2</div>
+        <div class="kpi-value" id="kpi-taxa-1x2">-</div>
+        <div class="kpi-meta" id="kpi-detalhe-1x2">Aguardando novos resultados</div>
+        <div class="kpi-subdetail" id="kpi-prob-media-real"></div>
+      </article>
+
+      <article class="kpi-cell">
+        <div class="kpi-label">Placares exatos</div>
+        <div class="kpi-value" id="kpi-taxa-exato">-</div>
+        <div class="kpi-meta" id="kpi-detalhe-exato">Moda da matriz 9x9</div>
+        <div class="kpi-subdetail">Comparação direta com o placar oficial</div>
+      </article>
+    </section>
+
+    <!-- PAINEL PRINCIPAL DE ABAS -->
+    <section class="control-panel">
+      <div class="tabs-header" role="tablist">
+        <button class="tab-btn active" data-tab="poisson" role="tab" aria-selected="true" type="button">
+          Partidas (Poisson)
+        </button>
+        <button class="tab-btn" data-tab="montecarlo" role="tab" aria-selected="false" type="button">
+          Clubes (Monte Carlo)
+        </button>
+      </div>
+
+      <!-- ABA 1: PARTIDAS (POISSON) -->
+      <div id="tab-poisson" class="tab-content">
+        <div class="filters-bar">
+          <div class="filter-pills" role="group" aria-label="Filtrar partidas">
+            <button class="filter-pill active" data-status="all" type="button">Todos</button>
+            <button class="filter-pill" data-status="realizados" type="button">Realizados</button>
+            <button class="filter-pill" data-status="pendente" type="button">Pendentes</button>
+            <button class="filter-pill" data-status="placar_exato" type="button">Exatos</button>
+            <button class="filter-pill" data-status="acertou_1x2" type="button">Resultado</button>
+            <button class="filter-pill" data-status="erro" type="button">Erros</button>
+          </div>
+
+          <div class="filter-right">
+            <select id="filtro-rodada" class="filter-select" aria-label="Filtrar por rodada">
+              <option value="all">Todas as rodadas</option>
+            </select>
+            <span id="contador-jogos-filtrados" class="filter-counter">0 jogos</span>
+          </div>
+        </div>
+
+        <div class="table-wrapper">
+          <table class="audit-table">
+            <thead>
+              <tr>
+                <th class="col-left">Rodada</th>
+                <th class="col-left">Confronto</th>
+                <th>Gols esp. (λ)</th>
+                <th>Previsto</th>
+                <th class="col-left">Probabilidades (C / E / F)</th>
+                <th>Real</th>
+                <th>Desempenho</th>
+              </tr>
+            </thead>
+            <tbody id="tbody-auditoria-poisson">
+              <!-- Renderizado via JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- ABA 2: CLUBES (MONTE CARLO) -->
+      <div id="tab-montecarlo" class="tab-content" hidden>
+        <div class="mc-compare-header">
+          <span id="mc-compare-resumo">Comparando snapshot selecionado com a base atual (50.000 simulações, seed=42).</span>
+        </div>
+
+        <div class="table-wrapper">
+          <table class="audit-table mc-compare-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th class="col-left">Clube</th>
+                <th class="col-left">Projeção principal</th>
+                <th>Pos. provável</th>
+                <th>Título</th>
+                <th>Libertadores</th>
+                <th>Sul-Americana</th>
+                <th>Z4</th>
+                <th>Pts médios</th>
+              </tr>
+            </thead>
+            <tbody id="tbody-comparativo-mc">
+              <!-- Renderizado via JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="modal-snapshot" class="modal-dialog">
+    <form method="dialog" id="form-snapshot" class="modal-form">
+      <h3>Salvar snapshot da base atual</h3>
+      <p class="modal-desc">
+        Congela as previsões atuais de Poisson e Monte Carlo (50.000 simulações) em
+        <code>historico_snapshots.json</code> para acompanhar os próximos jogos.
+      </p>
+      <label for="input-rotulo-snapshot" class="modal-label">Nome do recorte (opcional):</label>
+      <input
+        type="text"
+        id="input-rotulo-snapshot"
+        class="modal-input"
+        placeholder="Ex: Pós-36ª rodada"
+        maxlength="120"
+      />
+      <div class="modal-actions">
+        <button type="button" id="btn-cancelar-snapshot" class="btn btn-outline">Cancelar</button>
+        <button type="submit" id="btn-confirmar-snapshot" class="btn btn-primary">Salvar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="{{ url_for('static', filename='js/controle.js') }}"></script>
+</body>
+</html>

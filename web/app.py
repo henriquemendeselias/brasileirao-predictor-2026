@@ -28,6 +28,11 @@ from src.data_engineering.etl import (
     carregar_partidas_realizadas,
     construir_tabela_e_forcas,
 )
+from src.data_science.historico import (
+    auditar_snapshot_contra_base_atual,
+    carregar_historico_snapshots,
+    salvar_ou_atualizar_snapshot,
+)
 from src.data_science.monte_carlo import (
     definir_coluna_inteligente,
     executar_simulacao_monte_carlo,
@@ -47,6 +52,29 @@ DF_RESTANTES = carregar_jogos_restantes()
 METRICAS_LIGA = calcular_metricas_liga(DF_PARTIDAS)
 DF_TABELA_ATUAL = construir_tabela_e_forcas(DF_PARTIDAS, METRICAS_LIGA)
 DF_JOGOS_PREVISTOS = prever_todos_jogos_restantes(DF_RESTANTES, DF_TABELA_ATUAL, METRICAS_LIGA)
+
+
+def recarregar_dados_em_memoria() -> None:
+    """Recarrega os CSVs brutos e recalcula métricas, tabela e previsões em memória."""
+    global DF_PARTIDAS, DF_RESTANTES, METRICAS_LIGA, DF_TABELA_ATUAL, DF_JOGOS_PREVISTOS, CALENDARIO_38_RODADAS
+    DF_PARTIDAS = carregar_partidas_realizadas()
+    DF_RESTANTES = carregar_jogos_restantes()
+    METRICAS_LIGA = calcular_metricas_liga(DF_PARTIDAS)
+    DF_TABELA_ATUAL = construir_tabela_e_forcas(DF_PARTIDAS, METRICAS_LIGA)
+    DF_JOGOS_PREVISTOS = prever_todos_jogos_restantes(DF_RESTANTES, DF_TABELA_ATUAL, METRICAS_LIGA)
+    CALENDARIO_38_RODADAS = montar_calendario_38_rodadas()
+
+
+def _garantir_snapshot_inicial() -> None:
+    """Garante que o snapshot base esteja registrado caso o histórico ainda esteja vazio."""
+    historico = carregar_historico_snapshots()
+    if not historico["snapshots"]:
+        try:
+            salvar_ou_atualizar_snapshot(
+                DF_PARTIDAS, DF_RESTANTES, DF_TABELA_ATUAL, METRICAS_LIGA
+            )
+        except OSError:
+            pass
 
 
 def montar_calendario_38_rodadas() -> Dict[int, list]:
@@ -119,11 +147,17 @@ def montar_calendario_38_rodadas() -> Dict[int, list]:
 
 
 CALENDARIO_38_RODADAS = montar_calendario_38_rodadas()
+_garantir_snapshot_inicial()
 
 
 @app.route("/")
 def index():
     return render_template("index.html")
+
+
+@app.route("/controle")
+def pagina_controle():
+    return render_template("controle.html")
 
 
 @app.route("/api/estado", methods=["GET"])
@@ -193,7 +227,7 @@ def obter_estado_inicial():
 
     return jsonify(
         {
-            "rodada_inicial": 35,
+            "rodada_inicial": int(DF_RESTANTES["rodada"].min()) if len(DF_RESTANTES) > 0 else 38,
             "metricas_liga": METRICAS_LIGA,
             "tabela": tabela_inicial,
             "rodadas": CALENDARIO_38_RODADAS,
@@ -351,6 +385,125 @@ def simular_campeonato():
             "placares_exibidos": placares_sorteados_ou_provaveis,
             "jogos_manuais_contagem": len(placares_manuais),
             "n_simulacoes": 50_000,
+        }
+    )
+
+
+def _resumir_snapshots(snapshots: list) -> list:
+    """Extrai metadados resumidos dos snapshots para o seletor da página de controle."""
+    return [
+        {
+            "id_snapshot": int(s["id_snapshot"]),
+            "rotulo": s["rotulo"],
+            "data_criacao": s["data_criacao"],
+            "jogos_realizados_na_epoca": int(s["jogos_realizados_na_epoca"]),
+            "jogos_restantes_na_epoca": int(s["jogos_restantes_na_epoca"]),
+            "total_previsoes": len(s.get("previsoes_poisson", [])),
+        }
+        for s in snapshots
+    ]
+
+
+@app.route("/api/controle", methods=["GET"])
+def api_controle():
+    """
+    Retorna a lista de snapshots salvos e a auditoria completa (Poisson vs. Realidade
+    e comparativo de Monte Carlo) do snapshot selecionado contra a base atual.
+    """
+    recarregar_dados_em_memoria()
+    historico = carregar_historico_snapshots()
+    snapshots = historico["snapshots"]
+
+    if not snapshots:
+        try:
+            salvar_ou_atualizar_snapshot(
+                DF_PARTIDAS, DF_RESTANTES, DF_TABELA_ATUAL, METRICAS_LIGA
+            )
+            historico = carregar_historico_snapshots()
+            snapshots = historico["snapshots"]
+        except OSError as exc:
+            return jsonify({"erro": f"Não foi possível gerar snapshot inicial: {exc}"}), 500
+
+    id_solicitado = request.args.get("id_snapshot", type=int)
+    snap_selecionado = snapshots[0]
+    if id_solicitado is not None:
+        for s in snapshots:
+            if int(s["id_snapshot"]) == id_solicitado:
+                snap_selecionado = s
+                break
+
+    auditoria = auditar_snapshot_contra_base_atual(
+        snapshot=snap_selecionado,
+        df_partidas_atuais=DF_PARTIDAS,
+        df_tabela_atual=DF_TABELA_ATUAL,
+        df_restantes_atuais=DF_RESTANTES,
+        metricas_atuais=METRICAS_LIGA,
+    )
+
+    return jsonify(
+        {
+            "snapshots_disponiveis": _resumir_snapshots(snapshots),
+            "id_snapshot_selecionado": int(snap_selecionado["id_snapshot"]),
+            "auditoria": auditoria,
+        }
+    )
+
+
+@app.route("/api/controle/snapshot", methods=["POST"])
+def api_criar_snapshot():
+    """
+    Registra manualmente um novo snapshot da base atual (ex: após atualizar `BRA.csv`)
+    e retorna os dados atualizados para o Painel de Controle.
+    """
+    payload = request.get_json(silent=True) or {}
+    rotulo_raw = payload.get("rotulo")
+    rotulo = str(rotulo_raw).strip() if rotulo_raw is not None else ""
+    rotulo_final = rotulo if rotulo else None
+    forcar_novo = bool(payload.get("forcar_novo", rotulo_final is not None))
+
+    recarregar_dados_em_memoria()
+    try:
+        snapshot = salvar_ou_atualizar_snapshot(
+            df_partidas=DF_PARTIDAS,
+            df_restantes=DF_RESTANTES,
+            df_tabela=DF_TABELA_ATUAL,
+            metricas_liga=METRICAS_LIGA,
+            rotulo=rotulo_final,
+            forcar_novo=forcar_novo,
+        )
+    except OSError as exc:
+        return (
+            jsonify(
+                {
+                    "erro": "O sistema de arquivos está em modo somente leitura; salve o snapshot localmente antes do deploy.",
+                    "detalhe": str(exc),
+                }
+            ),
+            500,
+        )
+
+    historico = carregar_historico_snapshots()
+    snapshots = historico["snapshots"]
+    auditoria = auditar_snapshot_contra_base_atual(
+        snapshot=snapshot,
+        df_partidas_atuais=DF_PARTIDAS,
+        df_tabela_atual=DF_TABELA_ATUAL,
+        df_restantes_atuais=DF_RESTANTES,
+        metricas_atuais=METRICAS_LIGA,
+    )
+
+    return jsonify(
+        {
+            "mensagem": "Snapshot registrado com sucesso.",
+            "snapshot_criado": {
+                "id_snapshot": int(snapshot["id_snapshot"]),
+                "rotulo": snapshot["rotulo"],
+                "data_criacao": snapshot["data_criacao"],
+                "jogos_realizados_na_epoca": int(snapshot["jogos_realizados_na_epoca"]),
+            },
+            "snapshots_disponiveis": _resumir_snapshots(snapshots),
+            "id_snapshot_selecionado": int(snapshot["id_snapshot"]),
+            "auditoria": auditoria,
         }
     )
 

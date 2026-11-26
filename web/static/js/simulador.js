@@ -4,7 +4,9 @@
  */
 
 let estadoCalendario = {};
-let rodadaAtual = 35;
+let rodadaAtual = 37;
+let totalJogosRealizados = 361;
+let totalJogosFuturos = 19;
 let placaresManuais = {};
 let placaresSimulados = {};
 let timerDebounceSimulacao = null;
@@ -147,13 +149,41 @@ function renderizarTabela(linhasTabela, modo = "manual") {
     badgeModo.textContent =
       qtdManuais > 0
         ? `Classificação Parcial (+${qtdManuais} palpite(s) manual(is))`
-        : "Classificação Atual (339/380 jogos)";
+        : `Classificação Atual (${totalJogosRealizados}/380 jogos)`;
     badgeModo.classList.remove("simulated");
   }
 
   const contador = document.getElementById("contador-palpites");
   const nManuais = Object.keys(placaresManuais).length;
-  contador.textContent = `${nManuais} de 41 jogos futuros travados manualmente`;
+  contador.textContent = `${nManuais} de ${totalJogosFuturos} jogos futuros travados manualmente`;
+}
+
+function renderizarAcessoRapidoRodadas() {
+  const containerPills = document.getElementById("round-quick-pills");
+  if (!containerPills) return;
+
+  const rodadasAbertas = Object.keys(estadoCalendario)
+    .map(Number)
+    .sort((a, b) => a - b)
+    .filter((r) => (estadoCalendario[String(r)] || []).some((j) => !j.realizado));
+
+  containerPills.innerHTML = "";
+  if (rodadasAbertas.length === 0) {
+    containerPills.hidden = true;
+    return;
+  }
+
+  containerPills.hidden = false;
+  rodadasAbertas.forEach((r) => {
+    const btn = document.createElement("button");
+    btn.className = "quick-pill";
+    btn.dataset.round = String(r);
+    btn.textContent = `${r}ª`;
+    if (r === rodadaAtual) {
+      btn.classList.add("active");
+    }
+    containerPills.appendChild(btn);
+  });
 }
 
 function renderizarRodada(numeroRodada) {
@@ -362,7 +392,10 @@ async function carregarEstadoInicial() {
   const resp = await fetch("/api/estado");
   const dados = await resp.json();
   estadoCalendario = dados.rodadas;
-  rodadaAtual = dados.rodada_inicial || 35;
+  totalJogosRealizados = Number(dados.metricas_liga?.total_jogos_realizados ?? 361);
+  totalJogosFuturos = 380 - totalJogosRealizados;
+  rodadaAtual = dados.rodada_inicial || 37;
+  renderizarAcessoRapidoRodadas();
   renderizarTabela(dados.tabela, "manual");
   renderizarRodada(rodadaAtual);
 }
@@ -378,10 +411,9 @@ document.addEventListener("DOMContentLoaded", () => {
     if (rodadaAtual < 38) renderizarRodada(rodadaAtual + 1);
   });
 
-  document.querySelectorAll(".quick-pill").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      renderizarRodada(Number(btn.dataset.round));
-    });
+  document.getElementById("round-quick-pills").addEventListener("click", (e) => {
+    const btn = e.target.closest(".quick-pill");
+    if (btn) renderizarRodada(Number(btn.dataset.round));
   });
 
   document.getElementById("btn-preencher-poisson").addEventListener("click", () => {

@@ -35,6 +35,9 @@
         <button id="btn-limpar" class="btn btn-ghost" title="Remove todos os placares digitados manualmente e restaura a classificação atual">
           Resetar
         </button>
+        <a href="/controle" class="btn btn-outline" title="Acompanhar histórico de previsões de Poisson e Monte Carlo vs. Resultados Reais">
+          Histórico do Modelo
+        </a>
         <button id="btn-tema" class="btn-theme-icon" title="Alternar entre Modo Claro e Modo Escuro" aria-label="Alternar tema">
           <svg class="icon-moon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
@@ -61,9 +64,9 @@
       <div class="panel-header">
         <div class="title-group">
           <h2>Classificação da Série A</h2>
-          <span id="status-modo-badge" class="mode-status-text">Classificação Atual (339/380 jogos)</span>
+          <span id="status-modo-badge" class="mode-status-text">Classificação Atual (361/380 jogos)</span>
         </div>
-        <span id="contador-palpites" class="palpites-counter">0 de 41 jogos futuros travados manualmente</span>
+        <span id="contador-palpites" class="palpites-counter">0 de 19 jogos futuros travados manualmente</span>
       </div>
 
       <div class="table-wrapper">
@@ -108,7 +111,7 @@
           </svg>
         </button>
         <div class="round-selector-wrap">
-          <span id="titulo-rodada" class="round-title">35ª Rodada</span>
+          <span id="titulo-rodada" class="round-title">37ª Rodada</span>
           <span id="subtitulo-rodada" class="round-subtitle">Reta Final</span>
         </div>
         <button id="btn-rodada-prox" class="nav-arrow" aria-label="Próxima rodada">
@@ -118,11 +121,8 @@
         </button>
       </div>
 
-      <div class="round-quick-pills">
-        <button class="quick-pill" data-round="21">21ª (Atrasado)</button>
-        <button class="quick-pill active" data-round="35">35ª</button>
-        <button class="quick-pill" data-round="36">36ª</button>
-        <button class="quick-pill" data-round="37">37ª</button>
+      <div id="round-quick-pills" class="round-quick-pills">
+        <button class="quick-pill active" data-round="37">37ª</button>
         <button class="quick-pill" data-round="38">38ª</button>
       </div>
 
