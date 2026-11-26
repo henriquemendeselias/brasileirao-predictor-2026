@@ -20,12 +20,17 @@ Valida:
 
 import unittest
 import numpy as np
+import pandas as pd
 
 from src.data_engineering.etl import (
     calcular_metricas_liga,
     carregar_jogos_restantes,
     carregar_partidas_realizadas,
     construir_tabela_e_forcas,
+)
+from src.data_science.historico import (
+    auditar_snapshot_contra_base_atual,
+    gerar_snapshot_estado_atual,
 )
 from src.data_science.monte_carlo import executar_simulacao_monte_carlo
 from src.data_science.poisson import (
@@ -44,9 +49,9 @@ class TestSimuladorBrasileirao(unittest.TestCase):
         cls.df_tabela = construir_tabela_e_forcas(cls.df_partidas, cls.metricas)
 
     def test_01_integridade_campeonato_380_jogos(self):
-        """Garante que os jogos realizados (339) + restantes (41) fecham os 380 jogos de 20 clubes."""
-        self.assertEqual(len(self.df_partidas), 339)
-        self.assertEqual(len(self.df_restantes), 41)
+        """Garante que os jogos realizados (361) + restantes (19) fecham os 380 jogos de 20 clubes."""
+        self.assertEqual(len(self.df_partidas), 361)
+        self.assertEqual(len(self.df_restantes), 19)
         self.assertEqual(len(self.df_partidas) + len(self.df_restantes), 380)
         self.assertEqual(len(self.df_tabela), 20)
 
@@ -135,6 +140,138 @@ class TestSimuladorBrasileirao(unittest.TestCase):
         )
         df_travado = res_travado["df_resumo"]
         self.assertEqual(float(df_travado.iloc[0]["prob_titulo"]), 100.0)
+
+    def test_05_snapshot_e_auditoria_backtesting(self):
+        """Valida geração de snapshot e cruzamento histórico (Poisson exato/zebra + deltas MC)."""
+        snapshot = gerar_snapshot_estado_atual(
+            df_partidas=self.df_partidas,
+            df_restantes=self.df_restantes,
+            df_tabela=self.df_tabela,
+            metricas_liga=self.metricas,
+            n_simulacoes=2000,
+            seed=42,
+        )
+        self.assertEqual(snapshot["jogos_realizados_na_epoca"], 361)
+        self.assertEqual(len(snapshot["previsoes_poisson"]), 19)
+        self.assertEqual(len(snapshot["projecao_monte_carlo"]), 20)
+
+        # Seleciona 2 partidas futuras: uma com placar exato previsto e outra com zebra
+        prev_exato = snapshot["previsoes_poisson"][0]
+        prev_zebra = snapshot["previsoes_poisson"][1]
+
+        gm_exato = int(prev_exato["gols_mandante_provavel"])
+        gv_exato = int(prev_exato["gols_visitante_provavel"])
+        res_exato = "H" if gm_exato > gv_exato else ("A" if gm_exato < gv_exato else "D")
+
+        desfecho_zebra = next(
+            d
+            for d in ("A", "H", "D")
+            if d not in (prev_zebra["tendencia_1x2"], prev_zebra["desfecho_placar_provavel"])
+        )
+        if desfecho_zebra == "H":
+            gm_zebra, gv_zebra = 3, 0
+        elif desfecho_zebra == "A":
+            gm_zebra, gv_zebra = 0, 3
+        else:
+            gm_zebra, gv_zebra = 2, 2
+
+        novas_linhas = pd.DataFrame(
+            [
+                {
+                    "rodada": int(prev_exato["rodada"]),
+                    "data": prev_exato["data"],
+                    "horario": prev_exato["horario"],
+                    "mandante": prev_exato["mandante"],
+                    "visitante": prev_exato["visitante"],
+                    "gols_mandante": gm_exato,
+                    "gols_visitante": gv_exato,
+                    "resultado": res_exato,
+                    "sigla_mandante": prev_exato["sigla_mandante"],
+                    "sigla_visitante": prev_exato["sigla_visitante"],
+                    "estadio": prev_exato["estadio"],
+                },
+                {
+                    "rodada": int(prev_zebra["rodada"]),
+                    "data": prev_zebra["data"],
+                    "horario": prev_zebra["horario"],
+                    "mandante": prev_zebra["mandante"],
+                    "visitante": prev_zebra["visitante"],
+                    "gols_mandante": gm_zebra,
+                    "gols_visitante": gv_zebra,
+                    "resultado": desfecho_zebra,
+                    "sigla_mandante": prev_zebra["sigla_mandante"],
+                    "sigla_visitante": prev_zebra["sigla_visitante"],
+                    "estadio": prev_zebra["estadio"],
+                },
+            ]
+        )
+
+        df_partidas_novo = pd.concat([self.df_partidas, novas_linhas], ignore_index=True)
+        chaves_realizadas = {
+            (int(prev_exato["rodada"]), prev_exato["mandante"], prev_exato["visitante"]),
+            (int(prev_zebra["rodada"]), prev_zebra["mandante"], prev_zebra["visitante"]),
+        }
+        mascara_restantes = [
+            (int(r["rodada"]), r["mandante"], r["visitante"]) not in chaves_realizadas
+            for _, r in self.df_restantes.iterrows()
+        ]
+        df_restantes_novo = self.df_restantes.loc[mascara_restantes].reset_index(drop=True)
+
+        self.assertEqual(len(df_partidas_novo), 363)
+        self.assertEqual(len(df_restantes_novo), 17)
+
+        metricas_novas = calcular_metricas_liga(df_partidas_novo)
+        df_tabela_nova = construir_tabela_e_forcas(df_partidas_novo, metricas_novas)
+
+        auditoria = auditar_snapshot_contra_base_atual(
+            snapshot=snapshot,
+            df_partidas_atuais=df_partidas_novo,
+            df_tabela_atual=df_tabela_nova,
+            df_restantes_atuais=df_restantes_novo,
+            metricas_atuais=metricas_novas,
+        )
+
+        kpis = auditoria["kpis"]
+        self.assertEqual(kpis["total_auditados"], 2)
+        self.assertEqual(kpis["acertos_placar_exato"], 1)
+        self.assertEqual(kpis["total_pendentes"], 17)
+
+        mapa_status = {
+            p["chave_jogo"]: p["status_auditoria"] for p in auditoria["partidas_auditadas"]
+        }
+        self.assertEqual(mapa_status[prev_exato["chave_jogo"]], "placar_exato")
+        self.assertEqual(mapa_status[prev_zebra["chave_jogo"]], "erro")
+
+        comparativo = auditoria["comparativo_monte_carlo"]
+        self.assertEqual(len(comparativo), 20)
+        for item in comparativo:
+            self.assertIn("delta_titulo", item)
+            self.assertIn("delta_libertadores", item)
+            self.assertIn("delta_rebaixamento", item)
+            self.assertIn("delta_pontos", item)
+
+    def test_06_rotas_flask_controle(self):
+        """Valida respostas HTTP e estrutura JSON das rotas Flask do Painel de Controle."""
+        from web.app import app
+
+        client = app.test_client()
+
+        resp_controle = client.get("/controle")
+        self.assertEqual(resp_controle.status_code, 200)
+
+        resp_estado = client.get("/api/estado")
+        self.assertEqual(resp_estado.status_code, 200)
+
+        resp_api_controle = client.get("/api/controle")
+        self.assertEqual(resp_api_controle.status_code, 200)
+
+        dados = resp_api_controle.get_json()
+        self.assertIn("snapshots_disponiveis", dados)
+        self.assertGreaterEqual(len(dados["snapshots_disponiveis"]), 1)
+        self.assertIn("auditoria", dados)
+        self.assertIn("kpis", dados["auditoria"])
+        self.assertIn("partidas_auditadas", dados["auditoria"])
+        self.assertEqual(len(dados["auditoria"]["comparativo_monte_carlo"]), 20)
 
 
 if __name__ == "__main__":
