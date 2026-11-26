@@ -338,3 +338,25 @@ rodada,data,horario,mandante,visitante,gols_mandante,gols_visitante,resultado,si
 34,05/11/2026,19:30,Palmeiras,Remo,6,1,H,PAL,REM,Allianz Parque
 34,05/11/2026,21:30,Cruzeiro,Bahia,3,2,H,CRU,BAH,Mineirão
 34,06/11/2026,20:00,Vitória,Fluminense,0,3,A,VIT,FLU,Barradão
+21,14/11/2026,20:30,Chapecoense,Vasco da Gama,0,2,A,CHA,VAS,Arena Condá
+35,14/11/2026,18:30,Mirassol,Atlético-MG,0,0,D,MIR,CAM,Campos Maia
+35,18/11/2026,19:30,Coritiba,Santos,0,1,A,CFC,SAN,Couto Pereira
+35,18/11/2026,20:00,Remo,Chapecoense,2,0,H,REM,CHA,Mangueirão
+35,18/11/2026,20:30,Flamengo,Athletico-PR,2,1,H,FLA,CAP,Maracanã
+35,18/11/2026,20:30,Cruzeiro,Palmeiras,2,1,H,CRU,PAL,Mineirão
+35,18/11/2026,21:30,Corinthians,Botafogo,4,0,H,COR,BOT,Neo Química Arena
+35,18/11/2026,21:30,Grêmio,Bahia,0,0,D,GRE,BAH,Arena do Grêmio
+35,19/11/2026,19:30,Vasco da Gama,Internacional,2,1,H,VAS,INT,São Januário
+35,19/11/2026,19:30,Vitória,Red Bull Bragantino,2,1,H,VIT,RBB,Barradão
+35,19/11/2026,21:30,São Paulo,Fluminense,0,1,A,SAO,FLU,Morumbis
+36,21/11/2026,16:30,Palmeiras,Flamengo,1,1,D,PAL,FLA,Allianz Parque
+36,21/11/2026,17:30,Bahia,Coritiba,0,1,A,BAH,CFC,Arena Fonte Nova
+36,21/11/2026,21:00,Chapecoense,Cruzeiro,1,2,A,CHA,CRU,Arena Condá
+36,22/11/2026,16:00,Athletico-PR,Remo,4,2,H,CAP,REM,Arena da Baixada
+36,22/11/2026,18:30,Fluminense,Mirassol,1,0,H,FLU,MIR,Maracanã
+36,22/11/2026,19:30,Red Bull Bragantino,Vasco da Gama,1,0,H,RBB,VAS,Cícero de Souza Marques
+36,23/11/2026,19:30,Internacional,Vitória,2,5,A,INT,VIT,Beira-Rio
+36,23/11/2026,20:00,Botafogo,São Paulo,1,1,D,BOT,SAO,Engenhão
+36,23/11/2026,21:00,Santos,Grêmio,0,2,A,SAN,GRE,Vila Belmiro
+37,24/11/2026,18:00,Chapecoense,Palmeiras,3,0,H,CHA,PAL,Arena Condá
+36,25/11/2026,20:00,Atlético-MG,Corinthians,1,1,D,CAM,COR,Arena MRV
