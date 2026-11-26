@@ -1,14 +1,14 @@
-# 🏆 Preditor do Brasileirão Série A 2026 — Poisson & Monte Carlo
+# Preditor do Brasileirão Série A 2026 (Poisson & Monte Carlo)
 
 Simulador estatístico e produto de dados de ponta a ponta construído para modelar, prever e simular a reta final do **Campeonato Brasileiro Série A 2026**, integrando **Engenharia de Dados**, **Ciência de Dados** e **Análise de Dados & Business Intelligence (BI)**.
 
 ---
 
-## 🎯 Visão Geral do Projeto
+## Visão Geral do Projeto
 
 Quando restam 41 partidas para o encerramento de um campeonato de pontos corridos, o espaço amostral de combinações de resultados possíveis ($3^{41} \approx 3,64 \times 10^{19}$) torna inviável qualquer solução combinatória exata por força bruta.
 
-Este projeto resolve esse problema combinando **modelagem probabilística paramétrica (Distribuição de Poisson)** com **inferência estocástica vetorizada (Simulação de Monte Carlo — 10.000 iterações)**, entregando tanto um estudo analítico reprodutível em Jupyter Notebook quanto uma **aplicação web interativa** inspirada no simulador do *ge.globo*.
+Este projeto resolve esse problema combinando **modelagem probabilística paramétrica (Distribuição de Poisson)** com **inferência estocástica vetorizada (Simulação de Monte Carlo com 10.000 iterações)**, entregando tanto um estudo analítico reprodutível em Jupyter Notebook quanto uma **aplicação web interativa** inspirada no simulador do *ge.globo*.
 
 ### As Três Frentes Integradas
 1. **Engenharia de Dados (`src/data_engineering/`)**:
@@ -23,7 +23,7 @@ Este projeto resolve esse problema combinando **modelagem probabilística param�
 
 ---
 
-## 📐 Fundamentação Matemática
+## Fundamentação Matemática
 
 ### 1. Índices de Força Relativa (Ponderados por Mando de Campo)
 Seja $\mu_{\text{mandante}}$ a média de gols marcados pelos mandantes na liga e $\mu_{\text{visitante}}$ a média de gols marcados pelos visitantes. Para cada clube $i$, calculamos quatro parâmetros estruturais independentes:
@@ -52,7 +52,7 @@ Em cada uma das $N = 10.000$ simulações, os gols dos jogos em aberto são sort
 
 ---
 
-## 📊 Visualizações Executivas de BI (Após a 34ª Rodada — 339/380 Jogos)
+## Visualizações Executivas de BI (Após a 34ª Rodada, 339/380 Jogos)
 
 ### 1. Corrida pelo Título
 ![Corrida pelo Título](data/processed/figures/01_corrida_titulo.png)
@@ -68,7 +68,7 @@ Em cada uma das $N = 10.000$ simulações, os gols dos jogos em aberto são sort
 
 ---
 
-## 🗂️ Arquitetura de Diretórios
+## Arquitetura de Diretórios
 
 ```text
 brasileirao-predictor-2026/
@@ -101,7 +101,7 @@ brasileirao-predictor-2026/
 
 ---
 
-## 🚀 Como Executar o Projeto
+## Como Executar o Projeto
 
 ### 1. Configurar o Ambiente Virtual e Dependências
 ```bash
@@ -129,7 +129,7 @@ Acesse no navegador: **`http://127.0.0.1:5000`**
 
 ---
 
-## 👤 Autor
+## Autor
 
 **Henrique Mendes Elias**  
-Estudante de Graduação — **Universidade de Brasília (UnB)**
+Estudante de Graduação na **Universidade de Brasília (UnB)**
