@@ -22,6 +22,7 @@ from src.data_engineering.clubes import (
     SIGLA_POR_NOME,
     padronizar_nome_clube,
 )
+from src.data_science.historico import salvar_ou_atualizar_snapshot
 
 # Caminhos padrão do projeto
 ROOT_DIR = Path(__file__).resolve().parents[2]
@@ -249,6 +250,8 @@ def executar_pipeline_etl() -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, D
 
     with open(PROCESSED_DIR / "metricas_liga.json", "w", encoding="utf-8") as f:
         json.dump(metricas_liga, f, indent=4, ensure_ascii=False)
+
+    salvar_ou_atualizar_snapshot(df_partidas, df_restantes, df_tabela, metricas_liga)
 
     return df_partidas, df_restantes, df_tabela, metricas_liga
 
