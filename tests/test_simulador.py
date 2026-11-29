@@ -127,6 +127,17 @@ class TestSimuladorBrasileirao(unittest.TestCase):
         self.assertAlmostEqual(float(df_res["prob_sulamericana"].sum()), 600.0, delta=0.1)
         self.assertAlmostEqual(float(df_res["prob_rebaixamento"].sum()), 400.0, delta=0.1)
 
+        impactos = resultado["impacto_partidas"]
+        self.assertEqual(len(impactos), len(df_previstos))
+        for item in impactos.values():
+            self.assertGreaterEqual(float(item["swing_max_partida"]), 0.0)
+            for lado in ("mandante", "visitante"):
+                for k_prob in ("prob_vitoria", "prob_empate", "prob_derrota"):
+                    val = item[lado][k_prob]
+                    if val is not None:
+                        self.assertGreaterEqual(float(val), 0.0)
+                        self.assertLessEqual(float(val), 100.0)
+
         # Teste de travamento total: se todos os 42 jogos forem fixados manualmente, a probabilidade do 1º é 100%
         todos_travados = {
             int(row["id_jogo"]): (1, 0) for _, row in df_previstos.iterrows()
@@ -235,12 +246,22 @@ class TestSimuladorBrasileirao(unittest.TestCase):
         self.assertEqual(kpis["total_auditados"], 2)
         self.assertEqual(kpis["acertos_placar_exato"], 1)
         self.assertEqual(kpis["total_pendentes"], 14)
+        self.assertIsNotNone(kpis["media_brier_score"])
+        self.assertIsNotNone(kpis["brier_skill_score"])
+        self.assertIsNotNone(kpis["media_rps"])
+        self.assertIsNotNone(kpis["media_log_loss"])
 
-        mapa_status = {
-            p["chave_jogo"]: p["status_auditoria"] for p in auditoria["partidas_auditadas"]
+        mapa_jogos_aud = {
+            p["chave_jogo"]: p for p in auditoria["partidas_auditadas"]
         }
-        self.assertEqual(mapa_status[prev_exato["chave_jogo"]], "placar_exato")
-        self.assertEqual(mapa_status[prev_zebra["chave_jogo"]], "erro")
+        self.assertEqual(mapa_jogos_aud[prev_exato["chave_jogo"]]["status_auditoria"], "placar_exato")
+        self.assertEqual(mapa_jogos_aud[prev_zebra["chave_jogo"]]["status_auditoria"], "erro")
+        self.assertLess(
+            float(mapa_jogos_aud[prev_exato["chave_jogo"]]["brier_score"]),
+            float(mapa_jogos_aud[prev_zebra["chave_jogo"]]["brier_score"]),
+        )
+        self.assertGreaterEqual(float(mapa_jogos_aud[prev_exato["chave_jogo"]]["rps"]), 0.0)
+        self.assertLessEqual(float(mapa_jogos_aud[prev_zebra["chave_jogo"]]["rps"]), 1.0)
 
         comparativo = auditoria["comparativo_monte_carlo"]
         self.assertEqual(len(comparativo), 20)
@@ -261,6 +282,9 @@ class TestSimuladorBrasileirao(unittest.TestCase):
 
         resp_estado = client.get("/api/estado")
         self.assertEqual(resp_estado.status_code, 200)
+        dados_estado = resp_estado.get_json()
+        self.assertIn("impacto_partidas", dados_estado)
+        self.assertEqual(len(dados_estado["impacto_partidas"]), 16)
 
         resp_api_controle = client.get("/api/controle")
         self.assertEqual(resp_api_controle.status_code, 200)
@@ -270,6 +294,7 @@ class TestSimuladorBrasileirao(unittest.TestCase):
         self.assertGreaterEqual(len(dados["snapshots_disponiveis"]), 1)
         self.assertIn("auditoria", dados)
         self.assertIn("kpis", dados["auditoria"])
+        self.assertIn("media_brier_score", dados["auditoria"]["kpis"])
         self.assertIn("partidas_auditadas", dados["auditoria"])
         self.assertEqual(len(dados["auditoria"]["comparativo_monte_carlo"]), 20)
 

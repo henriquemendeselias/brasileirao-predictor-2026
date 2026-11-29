@@ -231,6 +231,7 @@ def obter_estado_inicial():
             "metricas_liga": METRICAS_LIGA,
             "tabela": tabela_inicial,
             "rodadas": CALENDARIO_38_RODADAS,
+            "impacto_partidas": resultado_mc["impacto_partidas"],
         }
     )
 
@@ -385,6 +386,7 @@ def simular_campeonato():
             "placares_exibidos": placares_sorteados_ou_provaveis,
             "jogos_manuais_contagem": len(placares_manuais),
             "n_simulacoes": 50_000,
+            "impacto_partidas": resultado_mc["impacto_partidas"],
         }
     )
 

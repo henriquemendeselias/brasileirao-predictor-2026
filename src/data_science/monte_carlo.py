@@ -22,7 +22,7 @@ Arquitetura Vetorizada (NumPy):
 """
 
 import math
-from typing import Dict, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
@@ -192,6 +192,140 @@ def definir_coluna_inteligente(
         }
 
 
+def _avaliar_impacto_clube_no_jogo(
+    hist_3x20: np.ndarray,
+    pos_base_clube: int,
+    eh_mandante: bool,
+) -> Dict[str, Any]:
+    """
+    A partir da matriz conjunta (3 desfechos x 20 posições) de um clube em um jogo,
+    identifica o objetivo com maior alavancagem condicional (Match Leverage).
+    Linha 0 = vitória do visitante, 1 = empate, 2 = vitória do mandante.
+    """
+    row_v = 2 if eh_mandante else 0
+    row_e = 1
+    row_d = 0 if eh_mandante else 2
+
+    totais = hist_3x20.sum(axis=1)
+
+    alvos = [
+        ("Título", slice(0, 1), 1.5, "amber"),
+        ("Risco Z4", slice(16, 20), 1.5, "rose"),
+        ("Libertadores", slice(0, 6), 1.2, "emerald"),
+        ("G4 Direto", slice(0, 4), 1.15, "emerald"),
+        ("Sul-Americana", slice(6, 12), 0.85, "sky"),
+    ]
+
+    melhor: Optional[Tuple[float, Dict[str, Any]]] = None
+    for rotulo, fatia, peso, cor in alvos:
+        c_v = int(hist_3x20[row_v, fatia].sum())
+        c_e = int(hist_3x20[row_e, fatia].sum())
+        c_d = int(hist_3x20[row_d, fatia].sum())
+
+        p_v = round((c_v / totais[row_v]) * 100.0, 1) if totais[row_v] > 0 else None
+        p_e = round((c_e / totais[row_e]) * 100.0, 1) if totais[row_e] > 0 else None
+        p_d = round((c_d / totais[row_d]) * 100.0, 1) if totais[row_d] > 0 else None
+
+        ativos = [p for p in (p_v, p_e, p_d) if p is not None]
+        swing = round(max(ativos) - min(ativos), 1) if len(ativos) >= 2 else 0.0
+        score = swing * peso
+
+        candidato = {
+            "objetivo": rotulo,
+            "cor_badge": cor,
+            "prob_vitoria": p_v,
+            "prob_empate": p_e,
+            "prob_derrota": p_d,
+            "swing_pp": swing,
+        }
+        if melhor is None or score > melhor[0]:
+            melhor = (score, candidato)
+
+    escolhido = melhor[1] if melhor is not None else {
+        "objetivo": f"{pos_base_clube}º Lugar",
+        "cor_badge": "slate",
+        "prob_vitoria": None,
+        "prob_empate": None,
+        "prob_derrota": None,
+        "swing_pp": 0.0,
+    }
+
+    if escolhido["swing_pp"] < 0.05:
+        n_total = max(int(totais.sum()), 1)
+        dist_geral = hist_3x20.sum(axis=0) / n_total * 100.0
+        col_base = definir_coluna_inteligente(
+            posicao=pos_base_clube,
+            prob_titulo=float(dist_geral[0]),
+            prob_libertadores=float(dist_geral[0:6].sum()),
+            prob_sulamericana=float(dist_geral[6:12].sum()),
+            prob_rebaixamento=float(dist_geral[16:20].sum()),
+            prob_posicao_exata=float(dist_geral[pos_base_clube - 1]),
+        )
+        escolhido["objetivo"] = str(col_base["rotulo_objetivo"])
+        escolhido["cor_badge"] = str(col_base["cor_badge"])
+
+    return escolhido
+
+
+def _calcular_impacto_partidas(
+    df_jogos_previstos: pd.DataFrame,
+    df_base: pd.DataFrame,
+    mapa_idx: Dict[str, int],
+    ordem_clubes: np.ndarray,
+    vit_m: np.ndarray,
+    emp: np.ndarray,
+    ids_jogos: np.ndarray,
+    idx_mandantes: np.ndarray,
+    idx_visitantes: np.ndarray,
+    placares_manuais: Dict[int, Tuple[int, int]],
+) -> Dict[str, Dict[str, Any]]:
+    """
+    Calcula o Índice de Impacto Condicional (Match Leverage) de cada partida
+    usando diretamente as 50.000 simulações de Monte Carlo já sorteadas.
+    """
+    n_simulacoes, n_clubes = ordem_clubes.shape
+    if n_simulacoes == 0 or len(df_jogos_previstos) == 0:
+        return {}
+
+    pos_final_sim = np.empty((n_simulacoes, n_clubes), dtype=np.int32)
+    pos_final_sim[np.arange(n_simulacoes)[:, None], ordem_clubes] = np.arange(n_clubes, dtype=np.int32)[None, :]
+
+    pos_base_por_idx = {
+        mapa_idx[row["clube"]]: int(row["posicao"])
+        for _, row in df_base.iterrows()
+    }
+    desfecho_cod = ((vit_m.astype(np.int32) * 2) + emp.astype(np.int32)) * n_clubes
+    n_bins = 3 * n_clubes
+
+    impacto: Dict[str, Dict[str, Any]] = {}
+    for j_col in range(len(df_jogos_previstos)):
+        id_jogo = int(ids_jogos[j_col])
+        im = int(idx_mandantes[j_col])
+        iv = int(idx_visitantes[j_col])
+        d_j = desfecho_cod[:, j_col]
+
+        hist_m = np.bincount(d_j + pos_final_sim[:, im], minlength=n_bins).reshape(3, n_clubes)
+        hist_v = np.bincount(d_j + pos_final_sim[:, iv], minlength=n_bins).reshape(3, n_clubes)
+
+        imp_m = _avaliar_impacto_clube_no_jogo(hist_m, pos_base_por_idx[im], eh_mandante=True)
+        imp_v = _avaliar_impacto_clube_no_jogo(hist_v, pos_base_por_idx[iv], eh_mandante=False)
+
+        swing_m = float(imp_m["swing_pp"])
+        swing_v = float(imp_v["swing_pp"])
+        destaque = imp_m if swing_m >= swing_v else imp_v
+
+        impacto[str(id_jogo)] = {
+            "travado_manual": id_jogo in placares_manuais,
+            "swing_max_partida": round(max(swing_m, swing_v), 1),
+            "objetivo_destaque": destaque["objetivo"],
+            "cor_destaque": destaque["cor_badge"],
+            "mandante": imp_m,
+            "visitante": imp_v,
+        }
+
+    return impacto
+
+
 def executar_simulacao_monte_carlo(
     df_tabela_atual: pd.DataFrame,
     df_jogos_previstos: pd.DataFrame,
@@ -302,6 +436,18 @@ def executar_simulacao_monte_carlo(
         contagens_posicoes[:, pos] = contagem
 
     probs_posicoes = (contagens_posicoes / n_simulacoes) * 100.0
+    impacto_partidas = _calcular_impacto_partidas(
+        df_jogos_previstos=df_jogos_previstos,
+        df_base=df_base,
+        mapa_idx=mapa_idx,
+        ordem_clubes=ordem_clubes,
+        vit_m=vit_m,
+        emp=emp,
+        ids_jogos=ids_jogos,
+        idx_mandantes=idx_mandantes,
+        idx_visitantes=idx_visitantes,
+        placares_manuais=placares_manuais,
+    )
 
     if not incluir_resumo_df:
         return {
@@ -310,6 +456,7 @@ def executar_simulacao_monte_carlo(
             "matriz_posicoes_prob": probs_posicoes,
             "clubes_ordem": clubes,
             "n_simulacoes": n_simulacoes,
+            "impacto_partidas": impacto_partidas,
         }
 
     # Estatísticas vetorizadas de pontos para todos os clubes de uma só vez
@@ -380,6 +527,7 @@ def executar_simulacao_monte_carlo(
         "matriz_posicoes_prob": probs_posicoes,
         "clubes_ordem": clubes,
         "n_simulacoes": n_simulacoes,
+        "impacto_partidas": impacto_partidas,
     }
 
 

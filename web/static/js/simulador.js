@@ -9,6 +9,7 @@ let totalJogosRealizados = 364;
 let totalJogosFuturos = 16;
 let placaresManuais = {};
 let placaresSimulados = {};
+let impactoPartidas = {};
 let timerDebounceSimulacao = null;
 
 const CORES_CLUBES = {
@@ -186,6 +187,87 @@ function renderizarAcessoRapidoRodadas() {
   });
 }
 
+function formatarCondicionalClubeHTML(nomeClube, info) {
+  if (!info) return "";
+  const pV = info.prob_vitoria !== null && info.prob_vitoria !== undefined ? `${Number(info.prob_vitoria).toFixed(1)}%` : "-";
+  const pE = info.prob_empate !== null && info.prob_empate !== undefined ? `${Number(info.prob_empate).toFixed(1)}%` : "-";
+  const pD = info.prob_derrota !== null && info.prob_derrota !== undefined ? `${Number(info.prob_derrota).toFixed(1)}%` : "-";
+  const prefixo = info.objetivo === "Risco Z4" ? "Risco Z4" : `Chance de ${info.objetivo}`;
+  return `
+    <div class="leverage-tooltip-block">
+      <div class="leverage-tooltip-head">
+        <span><strong>${nomeClube}</strong> · ${prefixo}</span>
+      </div>
+      <div class="mc-tooltip-row"><span>Se vencer</span><strong>${pV}</strong></div>
+      <div class="mc-tooltip-row"><span>Se empatar</span><strong>${pE}</strong></div>
+      <div class="mc-tooltip-row"><span>Se perder</span><strong>${pD}</strong></div>
+    </div>
+  `;
+}
+
+function montarConteudoImpactoHTML(jogo, idFut, ehManual) {
+  const imp = impactoPartidas[String(idFut)];
+  if (!imp) return "";
+
+  const mInfo = imp.mandante || {};
+  const vInfo = imp.visitante || {};
+  const swingM = Number(mInfo.swing_pp || 0);
+  const swingV = Number(vInfo.swing_pp || 0);
+  const swingMax = Number(imp.swing_max_partida || 0);
+
+  const usarMandante = swingM >= swingV;
+  const infoDestaque = usarMandante ? mInfo : vInfo;
+  const siglaDestaque = usarMandante ? jogo.sigla_mandante : jogo.sigla_visitante;
+
+  let textoResumo = "Sem efeito na tabela";
+  if (ehManual || imp.travado_manual) {
+    textoResumo = "Placar definido";
+  } else if (
+    swingMax >= 0.5 &&
+    infoDestaque.prob_vitoria !== null &&
+    infoDestaque.prob_derrota !== null
+  ) {
+    const pV = Math.round(Number(infoDestaque.prob_vitoria));
+    const pD = Math.round(Number(infoDestaque.prob_derrota));
+    textoResumo = `${siglaDestaque}: ${pV}% (V) → ${pD}% (D)`;
+  }
+
+  const cor = imp.cor_destaque || "slate";
+  const rotulo = imp.objetivo_destaque || "Projeção";
+
+  return `
+    <span class="leverage-main mc-tone-${cor}">
+      <i class="mc-sq"></i>
+      <span>Em jogo · ${rotulo}</span>
+    </span>
+    <span class="leverage-vals">${textoResumo}</span>
+    <div class="mc-tooltip leverage-tooltip">
+      <div class="mc-tooltip-title">Cenários do jogo (50 mil simulações)</div>
+      ${formatarCondicionalClubeHTML(jogo.mandante, mInfo)}
+      ${formatarCondicionalClubeHTML(jogo.visitante, vInfo)}
+    </div>
+  `;
+}
+
+function montarImpactoPartidaHTML(jogo, idFut, ehManual) {
+  const conteudo = montarConteudoImpactoHTML(jogo, idFut, ehManual);
+  if (!conteudo) return "";
+  return `<div class="leverage-row" data-leverage-id="${idFut}">${conteudo}</div>`;
+}
+
+function atualizarImpactosNaTela() {
+  const jogos = estadoCalendario[String(rodadaAtual)] || [];
+  jogos.forEach((jogo) => {
+    const idFut = jogo.id_jogo_futuro;
+    if (idFut === null) return;
+    const el = document.querySelector(`.leverage-row[data-leverage-id="${idFut}"]`);
+    if (!el) return;
+    const palpiteManual = placaresManuais[idFut];
+    const ehManual = Array.isArray(palpiteManual) && palpiteManual[0] !== "" && palpiteManual[1] !== "";
+    el.innerHTML = montarConteudoImpactoHTML(jogo, idFut, ehManual);
+  });
+}
+
 function renderizarRodada(numeroRodada) {
   rodadaAtual = Number(numeroRodada);
   const jogos = estadoCalendario[String(rodadaAtual)] || [];
@@ -278,6 +360,7 @@ function renderizarRodada(numeroRodada) {
             Provável: <strong>${jogo.placar_provavel}</strong>
           </span>
         </div>
+        ${montarImpactoPartidaHTML(jogo, idFut, ehManual)}
       `;
     }
 
@@ -370,6 +453,10 @@ async function enviarSimulacaoServidor(modo = "manual") {
     });
     const dados = await resp.json();
 
+    if (dados.impacto_partidas) {
+      impactoPartidas = dados.impacto_partidas;
+    }
+
     if (modo === "sortear_dinamico" || modo === "preencher_provaveis") {
       placaresSimulados = {};
       const exibidos = dados.placares_exibidos || {};
@@ -380,6 +467,8 @@ async function enviarSimulacaoServidor(modo = "manual") {
         }
       });
       renderizarRodada(rodadaAtual);
+    } else {
+      atualizarImpactosNaTela();
     }
 
     renderizarTabela(dados.tabela, modo);
@@ -392,6 +481,7 @@ async function carregarEstadoInicial() {
   const resp = await fetch("/api/estado");
   const dados = await resp.json();
   estadoCalendario = dados.rodadas;
+  impactoPartidas = dados.impacto_partidas || {};
   totalJogosRealizados = Number(dados.metricas_liga?.total_jogos_realizados ?? 364);
   totalJogosFuturos = 380 - totalJogosRealizados;
   rodadaAtual = dados.rodada_inicial || 37;

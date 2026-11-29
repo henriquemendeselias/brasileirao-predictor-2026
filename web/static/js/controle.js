@@ -132,6 +132,19 @@ function renderizarKPIs(kpis) {
     document.getElementById("kpi-taxa-exato").textContent = `${Number(kpis.taxa_placar_exato).toFixed(1)}%`;
     document.getElementById("kpi-detalhe-exato").textContent =
       `${kpis.acertos_placar_exato} de ${totalAud} jogos`;
+
+    const bs = Number(kpis.media_brier_score);
+    const bss = Number(kpis.brier_skill_score);
+    const elSkill = document.getElementById("kpi-brier-skill");
+
+    document.getElementById("kpi-brier-valor").textContent = bs.toFixed(3);
+    if (bss >= 0) {
+      elSkill.innerHTML = `<span class="kpi-skill is-pos">${bss.toFixed(1)}% melhor que chute cego</span>`;
+    } else {
+      elSkill.innerHTML = `<span class="kpi-skill is-neg">${Math.abs(bss).toFixed(1)}% pior que chute cego</span>`;
+    }
+    document.getElementById("kpi-rps-logloss").textContent =
+      "0.00 = cravou · 0.67 = chute cego · 2.00 = erro total";
   } else {
     document.getElementById("kpi-taxa-1x2").textContent = "-";
     document.getElementById("kpi-detalhe-1x2").textContent =
@@ -142,6 +155,11 @@ function renderizarKPIs(kpis) {
     document.getElementById("kpi-taxa-exato").textContent = "-";
     document.getElementById("kpi-detalhe-exato").textContent =
       `0 de ${totalPrev} jogos avaliados`;
+
+    document.getElementById("kpi-brier-valor").textContent = "-";
+    document.getElementById("kpi-brier-skill").textContent = "Aguardando resultados";
+    document.getElementById("kpi-rps-logloss").textContent =
+      "0.00 = cravou · 0.67 = chute cego · 2.00 = erro total";
   }
 }
 
@@ -202,7 +220,7 @@ function renderizarTabelaPoisson() {
   if (filtradas.length === 0) {
     const tr = document.createElement("tr");
     tr.innerHTML = `
-      <td colspan="7" class="empty-row">
+      <td colspan="8" class="empty-row">
         Nenhuma partida encontrada para os filtros selecionados.
       </td>
     `;
@@ -228,6 +246,20 @@ function renderizarTabelaPoisson() {
     const clsC = jogo.tendencia_1x2 === "H" ? "is-fav" : "";
     const clsE = jogo.tendencia_1x2 === "D" ? "is-fav" : "";
     const clsF = jogo.tendencia_1x2 === "A" ? "is-fav" : "";
+
+    let calibracaoHTML = '<span class="pending-text">-</span>';
+    if (jogo.realizado && jogo.brier_score !== null && jogo.brier_score !== undefined) {
+      const bsVal = Number(jogo.brier_score);
+      const tomBs = bsVal <= 0.45 ? "emerald" : bsVal <= 0.667 ? "sky" : "rose";
+      const textoQualidade =
+        bsVal <= 0.45 ? "Bem calibrado" : bsVal <= 0.667 ? "Melhor que chute" : "Zebra imprevista";
+      calibracaoHTML = `
+        <div class="calib-cell mc-tone-${tomBs}" title="Erro probabilístico de Brier: ${bsVal.toFixed(3)} (quanto menor, melhor; chute cego = 0.667)">
+          <span class="calib-bs"><i class="mc-sq"></i>Erro ${bsVal.toFixed(2)}</span>
+          <div class="audit-sub">${textoQualidade}</div>
+        </div>
+      `;
+    }
 
     tr.innerHTML = `
       <td class="col-left">
@@ -269,6 +301,7 @@ function renderizarTabelaPoisson() {
         </div>
       </td>
       <td>${resultadoRealHTML}</td>
+      <td>${calibracaoHTML}</td>
       <td>${statusEditorialHTML(jogo.status_auditoria)}</td>
     `;
     tbody.appendChild(tr);

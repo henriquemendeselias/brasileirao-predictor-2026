@@ -18,6 +18,7 @@ Responsabilidades:
 
 from datetime import datetime
 import json
+import math
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -69,6 +70,43 @@ def _desfecho_por_placar(gols_mandante: int, gols_visitante: int) -> str:
     if gols_mandante < gols_visitante:
         return "A"
     return "D"
+
+
+def _calcular_metricas_calibracao_jogo(
+    prob_mandante: float,
+    prob_empate: float,
+    prob_visitante: float,
+    desfecho_real: str,
+) -> Dict[str, float]:
+    """
+    Calcula métricas estritamente próprias de calibração probabilística:
+    - Brier Score multiclasse (0 a 2; menor é melhor; baseline uniforme = 2/3)
+    - Ranked Probability Score / RPS (0 a 1; menor é melhor; baseline uniforme = 2/9)
+    - Log-Loss / Entropia Cruzada (menor é melhor; baseline uniforme = ln(3))
+    - Brier Skill Score (%) relativo ao baseline uniforme
+    """
+    soma = max(float(prob_mandante) + float(prob_empate) + float(prob_visitante), 1e-9)
+    p_h = float(prob_mandante) / soma
+    p_d = float(prob_empate) / soma
+    p_a = float(prob_visitante) / soma
+
+    y_h = 1.0 if desfecho_real == "H" else 0.0
+    y_d = 1.0 if desfecho_real == "D" else 0.0
+    y_a = 1.0 if desfecho_real == "A" else 0.0
+
+    brier_score = ((p_h - y_h) ** 2) + ((p_d - y_d) ** 2) + ((p_a - y_a) ** 2)
+    rps = 0.5 * (((p_h - y_h) ** 2) + (((p_h + p_d) - (y_h + y_d)) ** 2))
+
+    prob_real = p_h if desfecho_real == "H" else (p_d if desfecho_real == "D" else p_a)
+    log_loss = -math.log(max(prob_real, 1e-6))
+    brier_skill_jogo = (1.0 - (brier_score / (2.0 / 3.0))) * 100.0
+
+    return {
+        "brier_score": round(brier_score, 4),
+        "rps": round(rps, 4),
+        "log_loss": round(log_loss, 4),
+        "brier_skill_jogo": round(brier_skill_jogo, 1),
+    }
 
 
 def _calcular_maior_prob_zona(
@@ -422,6 +460,13 @@ def auditar_snapshot_contra_base_atual(
             else:
                 prob_desfecho_real = float(prev["prob_vitoria_visitante"])
 
+            calibracao = _calcular_metricas_calibracao_jogo(
+                prob_mandante=float(prev["prob_vitoria_mandante"]),
+                prob_empate=float(prev["prob_empate"]),
+                prob_visitante=float(prev["prob_vitoria_visitante"]),
+                desfecho_real=desfecho_real,
+            )
+
             item.update(
                 {
                     "realizado": True,
@@ -437,6 +482,7 @@ def auditar_snapshot_contra_base_atual(
                     "acertou_desfecho_placar_provavel": acertou_desfecho_placar,
                     "status_auditoria": status_auditoria,
                     "prob_desfecho_real": round(prob_desfecho_real, 2),
+                    **calibracao,
                 }
             )
         else:
@@ -460,6 +506,10 @@ def auditar_snapshot_contra_base_atual(
                     "acertou_desfecho_placar_provavel": False,
                     "status_auditoria": "pendente",
                     "prob_desfecho_real": None,
+                    "brier_score": None,
+                    "rps": None,
+                    "log_loss": None,
+                    "brier_skill_jogo": None,
                 }
             )
 
@@ -475,6 +525,19 @@ def auditar_snapshot_contra_base_atual(
         1 for p in realizadas if p["status_auditoria"] in ("placar_exato", "acertou_1x2")
     )
     acertos_estritos_1x2 = sum(1 for p in realizadas if p["acertou_tendencia_1x2"])
+
+    if total_auditados > 0:
+        media_bs = sum(float(p["brier_score"]) for p in realizadas) / total_auditados
+        media_rps = sum(float(p["rps"]) for p in realizadas) / total_auditados
+        media_ll = sum(float(p["log_loss"]) for p in realizadas) / total_auditados
+        brier_skill_score = round((1.0 - (media_bs / (2.0 / 3.0))) * 100.0, 1)
+        rps_skill_score = round((1.0 - (media_rps / (2.0 / 9.0))) * 100.0, 1)
+    else:
+        media_bs = None
+        media_rps = None
+        media_ll = None
+        brier_skill_score = None
+        rps_skill_score = None
 
     kpis = {
         "id_snapshot": int(snapshot["id_snapshot"]),
@@ -502,6 +565,14 @@ def auditar_snapshot_contra_base_atual(
         )
         if total_auditados > 0
         else 0.0,
+        "media_brier_score": round(media_bs, 4) if media_bs is not None else None,
+        "brier_skill_score": brier_skill_score,
+        "media_rps": round(media_rps, 4) if media_rps is not None else None,
+        "rps_skill_score": rps_skill_score,
+        "media_log_loss": round(media_ll, 4) if media_ll is not None else None,
+        "brier_baseline_uniforme": 0.6667,
+        "rps_baseline_uniforme": 0.2222,
+        "logloss_baseline_uniforme": 1.0986,
         "metricas_liga_snapshot": snapshot.get("metricas_liga", {}),
         "metricas_liga_atual": _serializar_metricas(metricas_atuais),
     }

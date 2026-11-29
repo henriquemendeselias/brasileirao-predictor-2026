@@ -86,6 +86,13 @@
         <div class="kpi-meta" id="kpi-detalhe-exato">Moda da matriz 9x9</div>
         <div class="kpi-subdetail">Comparação direta com o placar oficial</div>
       </article>
+
+      <article class="kpi-cell">
+        <div class="kpi-label">Erro Probabilístico (Brier)</div>
+        <div class="kpi-value" id="kpi-brier-valor">-</div>
+        <div class="kpi-meta" id="kpi-brier-skill">Aguardando resultados</div>
+        <div class="kpi-subdetail" id="kpi-rps-logloss">0.00 = cravou · 0.67 = chute cego · 2.00 = erro total</div>
+      </article>
     </section>
 
     <!-- PAINEL PRINCIPAL DE ABAS -->
@@ -129,6 +136,7 @@
                 <th>Previsto</th>
                 <th class="col-left">Probabilidades (C / E / F)</th>
                 <th>Real</th>
+                <th title="Erro probabilístico de Brier (0.00 = previsão perfeita, 0.67 = chute aleatório, 2.00 = erro total)">Erro (Brier)</th>
                 <th>Desempenho</th>
               </tr>
             </thead>
