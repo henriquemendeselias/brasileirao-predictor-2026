@@ -49,9 +49,9 @@ class TestSimuladorBrasileirao(unittest.TestCase):
         cls.df_tabela = construir_tabela_e_forcas(cls.df_partidas, cls.metricas)
 
     def test_01_integridade_campeonato_380_jogos(self):
-        """Garante que os jogos realizados (361) + restantes (19) fecham os 380 jogos de 20 clubes."""
-        self.assertEqual(len(self.df_partidas), 361)
-        self.assertEqual(len(self.df_restantes), 19)
+        """Garante que os jogos realizados (364) + restantes (16) fecham os 380 jogos de 20 clubes."""
+        self.assertEqual(len(self.df_partidas), 364)
+        self.assertEqual(len(self.df_restantes), 16)
         self.assertEqual(len(self.df_partidas) + len(self.df_restantes), 380)
         self.assertEqual(len(self.df_tabela), 20)
 
@@ -151,8 +151,8 @@ class TestSimuladorBrasileirao(unittest.TestCase):
             n_simulacoes=2000,
             seed=42,
         )
-        self.assertEqual(snapshot["jogos_realizados_na_epoca"], 361)
-        self.assertEqual(len(snapshot["previsoes_poisson"]), 19)
+        self.assertEqual(snapshot["jogos_realizados_na_epoca"], 364)
+        self.assertEqual(len(snapshot["previsoes_poisson"]), 16)
         self.assertEqual(len(snapshot["projecao_monte_carlo"]), 20)
 
         # Seleciona 2 partidas futuras: uma com placar exato previsto e outra com zebra
@@ -217,8 +217,8 @@ class TestSimuladorBrasileirao(unittest.TestCase):
         ]
         df_restantes_novo = self.df_restantes.loc[mascara_restantes].reset_index(drop=True)
 
-        self.assertEqual(len(df_partidas_novo), 363)
-        self.assertEqual(len(df_restantes_novo), 17)
+        self.assertEqual(len(df_partidas_novo), 366)
+        self.assertEqual(len(df_restantes_novo), 14)
 
         metricas_novas = calcular_metricas_liga(df_partidas_novo)
         df_tabela_nova = construir_tabela_e_forcas(df_partidas_novo, metricas_novas)
@@ -234,7 +234,7 @@ class TestSimuladorBrasileirao(unittest.TestCase):
         kpis = auditoria["kpis"]
         self.assertEqual(kpis["total_auditados"], 2)
         self.assertEqual(kpis["acertos_placar_exato"], 1)
-        self.assertEqual(kpis["total_pendentes"], 17)
+        self.assertEqual(kpis["total_pendentes"], 14)
 
         mapa_status = {
             p["chave_jogo"]: p["status_auditoria"] for p in auditoria["partidas_auditadas"]

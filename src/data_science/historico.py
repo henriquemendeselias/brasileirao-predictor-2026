@@ -293,6 +293,8 @@ def gerar_snapshot_estado_atual(
     if not rotulo:
         if jogos_realizados == 339:
             rotulo = f"Snapshot #{id_snapshot} · Pós-34ª Rodada (339/380)"
+        elif jogos_realizados == 364:
+            rotulo = f"Snapshot #{id_snapshot} · 37ª Rodada Parcial (364/380)"
         else:
             rotulo = f"Snapshot #{id_snapshot} · {jogos_realizados}/380 jogos"
 
@@ -374,6 +376,15 @@ def auditar_snapshot_contra_base_atual(
             "estadio": str(row["estadio"]),
         }
 
+    mapa_restantes_atuais: Dict[Tuple[int, str, str], Dict[str, str]] = {}
+    for _, row in df_restantes_atuais.iterrows():
+        chave = (int(row["rodada"]), str(row["mandante"]), str(row["visitante"]))
+        mapa_restantes_atuais[chave] = {
+            "data": str(row["data"]),
+            "horario": str(row["horario"]),
+            "estadio": str(row["estadio"]),
+        }
+
     rotulos_desfecho = {"H": "Mandante", "D": "Empate", "A": "Visitante"}
     partidas_auditadas: List[Dict[str, Any]] = []
 
@@ -383,6 +394,9 @@ def auditar_snapshot_contra_base_atual(
 
         if chave in mapa_partidas_reais:
             real = mapa_partidas_reais[chave]
+            item["data"] = real["data"]
+            item["horario"] = real["horario"]
+            item["estadio"] = real["estadio"]
             gm_real = int(real["gols_mandante"])
             gv_real = int(real["gols_visitante"])
             desfecho_real = _desfecho_por_placar(gm_real, gv_real)
@@ -426,6 +440,11 @@ def auditar_snapshot_contra_base_atual(
                 }
             )
         else:
+            if chave in mapa_restantes_atuais:
+                rest = mapa_restantes_atuais[chave]
+                item["data"] = rest["data"]
+                item["horario"] = rest["horario"]
+                item["estadio"] = rest["estadio"]
             item.update(
                 {
                     "realizado": False,

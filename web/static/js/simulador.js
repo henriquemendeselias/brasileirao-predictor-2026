@@ -5,8 +5,8 @@
 
 let estadoCalendario = {};
 let rodadaAtual = 37;
-let totalJogosRealizados = 361;
-let totalJogosFuturos = 19;
+let totalJogosRealizados = 364;
+let totalJogosFuturos = 16;
 let placaresManuais = {};
 let placaresSimulados = {};
 let timerDebounceSimulacao = null;
@@ -392,7 +392,7 @@ async function carregarEstadoInicial() {
   const resp = await fetch("/api/estado");
   const dados = await resp.json();
   estadoCalendario = dados.rodadas;
-  totalJogosRealizados = Number(dados.metricas_liga?.total_jogos_realizados ?? 361);
+  totalJogosRealizados = Number(dados.metricas_liga?.total_jogos_realizados ?? 364);
   totalJogosFuturos = 380 - totalJogosRealizados;
   rodadaAtual = dados.rodada_inicial || 37;
   renderizarAcessoRapidoRodadas();
