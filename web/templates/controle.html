@@ -104,6 +104,9 @@
         <button class="tab-btn" data-tab="montecarlo" role="tab" aria-selected="false" type="button">
           Clubes (Monte Carlo)
         </button>
+        <button class="tab-btn" data-tab="trajetoria" role="tab" aria-selected="false" type="button">
+          Trajetória por Rodada
+        </button>
       </div>
 
       <!-- ABA 1: PARTIDAS (POISSON) -->
@@ -170,6 +173,41 @@
             </thead>
             <tbody id="tbody-comparativo-mc">
               <!-- Renderizado via JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- ABA 3: TRAJETÓRIA POR RODADA (CURVAS SVG + MATRIZ LONGITUDINAL) -->
+      <div id="tab-trajetoria" class="tab-content" hidden>
+        <div class="filters-bar">
+          <div class="filter-pills" role="group" aria-label="Selecionar objetivo da trajetória">
+            <button class="filter-pill active" data-traj-metrica="prob_rebaixamento" type="button">Rebaixamento (Z4)</button>
+            <button class="filter-pill" data-traj-metrica="prob_libertadores" type="button">Libertadores (G6)</button>
+            <button class="filter-pill" data-traj-metrica="prob_sulamericana" type="button">Sul-Americana</button>
+            <button class="filter-pill" data-traj-metrica="prob_titulo" type="button">Título</button>
+            <button class="filter-pill" data-traj-metrica="media_pontos_mc" type="button">Pontos Projetados</button>
+            <button class="filter-pill" data-traj-metrica="posicao_atual" type="button">Classificação (20 Clubes)</button>
+          </div>
+          <span id="traj-resumo-texto" class="filter-counter">Evolução entre snapshots</span>
+        </div>
+
+        <div class="traj-chart-box" id="trajetoria-chart-wrap">
+          <div id="trajetoria-svg-container" class="traj-svg-container">
+            <!-- Gráfico SVG nativo renderizado via JS -->
+          </div>
+          <div id="trajetoria-legend" class="traj-legend">
+            <!-- Legenda interativa renderizada via JS -->
+          </div>
+        </div>
+
+        <div class="table-wrapper">
+          <table class="audit-table mc-compare-table traj-table" id="tabela-trajetoria-rodadas">
+            <thead id="thead-trajetoria">
+              <!-- Cabeçalho dinâmico por snapshot -->
+            </thead>
+            <tbody id="tbody-trajetoria">
+              <!-- Matriz longitudinal renderizada via JS -->
             </tbody>
           </table>
         </div>

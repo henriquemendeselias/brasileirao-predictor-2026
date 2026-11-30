@@ -10,6 +10,7 @@ Endpoints:
                         as 10.000 simulações de Monte Carlo com a Coluna Inteligente.
 """
 
+import re
 import sys
 from pathlib import Path
 from typing import Dict, Tuple
@@ -406,6 +407,79 @@ def _resumir_snapshots(snapshots: list) -> list:
     ]
 
 
+def _extrair_rotulo_curto_snapshot(snapshot: dict) -> str:
+    """Gera um rótulo curto para o eixo X e cabeçalho da trajetória (ex: 'Pós-37ª (370j)')."""
+    rotulo = str(snapshot.get("rotulo", ""))
+    jogos = int(snapshot.get("jogos_realizados_na_epoca", 0))
+    match = re.search(r"Pós-\d+ª", rotulo)
+    if match:
+        return f"{match.group(0)} ({jogos}j)"
+    return f"#{int(snapshot.get('id_snapshot', 0))} ({jogos}j)"
+
+
+def _montar_trajetoria_snapshots(snapshots: list) -> dict:
+    """
+    Consolida a trajetória longitudinal de cada clube ao longo de todos os snapshots
+    salvos (posição, pontos e probabilidades de Monte Carlo).
+    """
+    snapshots_ord = sorted(
+        snapshots,
+        key=lambda s: (int(s.get("jogos_realizados_na_epoca", 0)), int(s.get("id_snapshot", 0))),
+    )
+    marcos = [
+        {
+            "id_snapshot": int(s["id_snapshot"]),
+            "rotulo": str(s["rotulo"]),
+            "rotulo_curto": _extrair_rotulo_curto_snapshot(s),
+            "jogos_realizados_na_epoca": int(s["jogos_realizados_na_epoca"]),
+        }
+        for s in snapshots_ord
+    ]
+
+    mapas_por_snap = [
+        {item["clube"]: item for item in s.get("projecao_monte_carlo", [])}
+        for s in snapshots_ord
+    ]
+
+    clubes_trajetoria = []
+    for _, row in DF_TABELA_ATUAL.iterrows():
+        clube = str(row["clube"])
+        sigla = str(row["sigla"])
+        historico_clube = []
+        for idx_s, s in enumerate(snapshots_ord):
+            item = mapas_por_snap[idx_s].get(clube)
+            if item:
+                historico_clube.append(
+                    {
+                        "id_snapshot": int(s["id_snapshot"]),
+                        "posicao_atual": int(item["posicao_atual"]),
+                        "pontos_atuais": int(item["pontos_atuais"]),
+                        "media_pontos_mc": round(float(item["media_pontos_mc"]), 1),
+                        "prob_titulo": round(float(item["prob_titulo"]), 2),
+                        "prob_libertadores": round(float(item["prob_libertadores"]), 2),
+                        "prob_sulamericana": round(float(item["prob_sulamericana"]), 2),
+                        "prob_rebaixamento": round(float(item["prob_rebaixamento"]), 2),
+                    }
+                )
+            else:
+                historico_clube.append(None)
+
+        clubes_trajetoria.append(
+            {
+                "clube": clube,
+                "sigla": sigla,
+                "posicao_atual": int(row["posicao"]),
+                "pontos_atuais": int(row["pontos"]),
+                "historico": historico_clube,
+            }
+        )
+
+    return {
+        "marcos": marcos,
+        "clubes": clubes_trajetoria,
+    }
+
+
 @app.route("/api/controle", methods=["GET"])
 def api_controle():
     """
@@ -447,6 +521,7 @@ def api_controle():
             "snapshots_disponiveis": _resumir_snapshots(snapshots),
             "id_snapshot_selecionado": int(snap_selecionado["id_snapshot"]),
             "auditoria": auditoria,
+            "trajetoria_snapshots": _montar_trajetoria_snapshots(snapshots),
         }
     )
 
@@ -506,6 +581,7 @@ def api_criar_snapshot():
             "snapshots_disponiveis": _resumir_snapshots(snapshots),
             "id_snapshot_selecionado": int(snapshot["id_snapshot"]),
             "auditoria": auditoria,
+            "trajetoria_snapshots": _montar_trajetoria_snapshots(snapshots),
         }
     )
 

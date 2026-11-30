@@ -38,6 +38,15 @@
         <a href="/controle" class="btn btn-outline" title="Acompanhar histórico de previsões de Poisson e Monte Carlo vs. Resultados Reais">
           Histórico do Modelo
         </a>
+        <button id="btn-compartilhar" class="btn-theme-icon btn-share-icon" title="Copiar link da simulação com seus palpites" aria-label="Copiar link da simulação">
+          <svg class="icon-link" xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+            <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+          </svg>
+          <svg class="icon-check" xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="20 6 9 17 4 12"></polyline>
+          </svg>
+        </button>
         <button id="btn-tema" class="btn-theme-icon" title="Alternar entre Modo Claro e Modo Escuro" aria-label="Alternar tema">
           <svg class="icon-moon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
@@ -58,15 +67,26 @@
     </div>
   </header>
 
+  <nav class="mobile-section-nav" id="mobile-section-nav" aria-label="Navegação rápida no celular">
+    <a href="#painel-classificacao" class="mobile-nav-link active" data-target="painel-classificacao">Classificação</a>
+    <a href="#painel-rodadas" class="mobile-nav-link" data-target="painel-rodadas">Jogos da 38ª</a>
+    <a href="#secao-panorama-z4" class="mobile-nav-link" data-target="secao-panorama-z4">Panorama Z4</a>
+  </nav>
+
   <main class="main-layout">
     <!-- COLUNA ESQUERDA: TABELA DE CLASSIFICAÇÃO -->
-    <section class="left-panel">
+    <section class="left-panel" id="painel-classificacao">
       <div class="panel-header">
         <div class="title-group">
           <h2>Classificação da Série A</h2>
-          <span id="status-modo-badge" class="mode-status-text">Classificação Atual (364/380 jogos)</span>
+          <span id="status-modo-badge" class="mode-status-text">Classificação Atual (370/380 jogos)</span>
         </div>
-        <span id="contador-palpites" class="palpites-counter">0 de 16 jogos futuros travados manualmente</span>
+        <div class="panel-header-actions">
+          <span id="contador-palpites" class="palpites-counter">0 de 10 jogos futuros travados manualmente</span>
+          <button type="button" id="btn-toggle-colunas-mobile" class="mobile-cols-btn" aria-expanded="false">
+            + Colunas
+          </button>
+        </div>
       </div>
 
       <div class="table-wrapper">
@@ -77,12 +97,12 @@
               <th title="Pontos">P</th>
               <th title="Jogos">J</th>
               <th title="Vitórias">V</th>
-              <th title="Empates">E</th>
-              <th title="Derrotas">D</th>
-              <th title="Gols Pró">GP</th>
-              <th title="Gols Contra">GC</th>
+              <th class="col-mobile-opt" title="Empates">E</th>
+              <th class="col-mobile-opt" title="Derrotas">D</th>
+              <th class="col-mobile-opt" title="Gols Pró">GP</th>
+              <th class="col-mobile-opt" title="Gols Contra">GC</th>
               <th title="Saldo de Gols">SG</th>
-              <th title="Aproveitamento (%)">%</th>
+              <th class="col-mobile-opt" title="Aproveitamento (%)">%</th>
               <th class="col-smart" title="Probabilidade calculada por 50.000 simulações de Monte Carlo">
                 PROJEÇÃO MONTE CARLO
               </th>
@@ -103,7 +123,7 @@
     </section>
 
     <!-- COLUNA DIREITA: NAVEGADOR DE RODADAS -->
-    <aside class="right-panel">
+    <aside class="right-panel" id="painel-rodadas">
       <div class="round-navigator">
         <button id="btn-rodada-ant" class="nav-arrow" aria-label="Rodada anterior">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -111,7 +131,7 @@
           </svg>
         </button>
         <div class="round-selector-wrap">
-          <span id="titulo-rodada" class="round-title">37ª Rodada</span>
+          <span id="titulo-rodada" class="round-title">38ª Rodada</span>
           <span id="subtitulo-rodada" class="round-subtitle">Reta Final</span>
         </div>
         <button id="btn-rodada-prox" class="nav-arrow" aria-label="Próxima rodada">
@@ -122,8 +142,7 @@
       </div>
 
       <div id="round-quick-pills" class="round-quick-pills">
-        <button class="quick-pill active" data-round="37">37ª</button>
-        <button class="quick-pill" data-round="38">38ª</button>
+        <button class="quick-pill active" data-round="38">38ª</button>
       </div>
 
       <div id="lista-partidas-rodada" class="matches-list">
@@ -131,6 +150,68 @@
       </div>
     </aside>
   </main>
+
+  <!-- PANORAMA DO Z4 - RODADA 38 -->
+  <section class="z4-section" id="secao-panorama-z4">
+    <div class="left-panel">
+      <div class="panel-header">
+        <div class="title-group">
+          <h2>Panorama do Z4 - Rodada 38</h2>
+          <span id="z4-status-texto" class="mode-status-text">27 cenários combinatórios &bull; 2 vagas abertas (17º e 18º) *</span>
+        </div>
+        <div class="z4-toolbar">
+          <div class="filter-pills" role="group" aria-label="Filtrar rebaixamento por clube">
+            <button type="button" class="filter-pill active" data-z4-clube="TODOS">Todos (27)</button>
+            <button type="button" class="filter-pill" data-z4-clube="MIR">Mirassol</button>
+            <button type="button" class="filter-pill" data-z4-clube="GRE">Grêmio</button>
+            <button type="button" class="filter-pill" data-z4-clube="BOT">Botafogo</button>
+            <button type="button" class="filter-pill" data-z4-clube="INT">Internacional</button>
+          </div>
+          <button type="button" class="filter-pill" id="btn-z4-ordenar" title="Alternar entre ordem combinatória e maior probabilidade Poisson">
+            Ordenar: Matriz
+          </button>
+        </div>
+      </div>
+
+      <div class="z4-strip-bar" id="z4-clubs-strip">
+        <!-- Resumo dos 4 clubes renderizados via JS -->
+      </div>
+
+      <div class="z4-duplas-bar" id="z4-duplas-resumo">
+        <!-- Probabilidades agregadas por dupla rebaixada renderizadas via JS -->
+      </div>
+
+      <div class="table-wrapper">
+        <table class="standings-table z4-table" id="tabela-matriz-z4">
+          <thead>
+            <tr>
+              <th class="z4-th-club z4-th-direct-left" id="z4-th-mir">Mirassol</th>
+              <th class="z4-th-club z4-th-direct-right" id="z4-th-gre">Grêmio</th>
+              <th class="z4-th-club" id="z4-th-bot">Botafogo</th>
+              <th class="z4-th-club" id="z4-th-int">Internacional</th>
+              <th class="z4-th-prob" title="Probabilidade conjunta via Distribuição de Poisson">POISSON</th>
+              <th class="col-smart z4-th-relegated">REBAIXADOS (17º E 18º)</th>
+            </tr>
+          </thead>
+          <tbody id="tbody-matriz-z4">
+            <!-- 27 cenários renderizados dinamicamente via JS -->
+          </tbody>
+        </table>
+      </div>
+
+      <div class="legend-footer z4-legend-footer">
+        <div class="legend-item"><span class="mc-sq" style="background: var(--green-liberta);"></span> Vitória</div>
+        <div class="legend-item"><span class="mc-sq" style="background: var(--amber-title);"></span> Empate</div>
+        <div class="legend-item"><span class="mc-sq" style="background: var(--red-z4);"></span> Derrota</div>
+        <div class="legend-item z4-legend-note">
+          <strong>Confronto direto:</strong> Grêmio x Mirassol define resultados espelhados. Em vitória gremista nos cenários <em>"a definir no saldo"</em>, <strong>2+ gols</strong> derrubam o Mirassol no SG; <strong>1 gol</strong> iguala SG (-8) e GP, levando aos cartões.
+        </div>
+        <div class="legend-item z4-legend-note">
+          <strong>*</strong> Nenhum resultado simples rebaixa o Corinthians (14º, 44 pts, 11V, SG 0); apenas uma derrota combinada com vitórias dos concorrentes e uma reversão histórica de 8+ gols de saldo.
+        </div>
+      </div>
+    </div>
+  </section>
 
   <script src="{{ url_for('static', filename='js/simulador.js') }}"></script>
 </body>

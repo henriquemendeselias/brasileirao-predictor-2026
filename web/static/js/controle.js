@@ -6,6 +6,9 @@
 let auditoriaAtual = null;
 let snapshotsDisponiveis = [];
 let idSnapshotSelecionado = null;
+let trajetoriaSnapshots = null;
+let metricaTrajetoriaAtiva = "prob_rebaixamento";
+let siglaDestaqueTrajetoria = null;
 let filtroStatusAtivo = "all";
 let filtroRodadaAtiva = "all";
 
@@ -354,7 +357,10 @@ function renderizarTabelaMonteCarlo() {
         <div class="club-wrap">
           ${renderizarEscudoHTML(item.sigla, item.clube)}
           <div>
-            <div class="club-name-strong">${escaparHTML(item.clube)}</div>
+            <div class="club-name-strong">
+              <span class="club-name-full">${escaparHTML(item.clube)}</span>
+              <span class="club-name-short">${escaparHTML(item.sigla)}</span>
+            </div>
             <div class="audit-sub">${item.pontos_antes} → ${item.pontos_agora} pts${deltaPtsTexto}</div>
           </div>
         </div>
@@ -427,12 +433,14 @@ async function carregarAuditoria(idSnapshot = null) {
     snapshotsDisponiveis = dados.snapshots_disponiveis || [];
     idSnapshotSelecionado = dados.id_snapshot_selecionado;
     auditoriaAtual = dados.auditoria;
+    trajetoriaSnapshots = dados.trajetoria_snapshots || null;
 
     renderizarSeletorSnapshots();
     renderizarKPIs(auditoriaAtual.kpis);
     preencherFiltroRodadas(auditoriaAtual.partidas_auditadas || []);
     renderizarTabelaPoisson();
     renderizarTabelaMonteCarlo();
+    renderizarAbaTrajetoria();
   } catch (err) {
     console.error("Erro ao carregar histórico do modelo:", err);
     mostrarFeedback("Erro de comunicação ao carregar os dados.", "erro");
@@ -460,12 +468,14 @@ async function salvarSnapshotAtual(rotuloCustomizado) {
     snapshotsDisponiveis = dados.snapshots_disponiveis || [];
     idSnapshotSelecionado = dados.id_snapshot_selecionado;
     auditoriaAtual = dados.auditoria;
+    trajetoriaSnapshots = dados.trajetoria_snapshots || null;
 
     renderizarSeletorSnapshots();
     renderizarKPIs(auditoriaAtual.kpis);
     preencherFiltroRodadas(auditoriaAtual.partidas_auditadas || []);
     renderizarTabelaPoisson();
     renderizarTabelaMonteCarlo();
+    renderizarAbaTrajetoria();
 
     mostrarFeedback(`Snapshot "${limparTravessoes(dados.snapshot_criado.rotulo)}" salvo com sucesso.`, "sucesso");
   } catch (err) {
@@ -481,6 +491,433 @@ function sincronizarAlturaTopbar() {
   if (!topbar) return;
   const altura = Math.ceil(topbar.getBoundingClientRect().height);
   document.documentElement.style.setProperty("--topbar-height", `${altura}px`);
+}
+
+const CORES_LINHA_TRAJETORIA = {
+  FLA: "#dc2626",
+  PAL: "#16a34a",
+  CRU: "#2563eb",
+  FLU: "#9f1239",
+  CAP: "#e11d48",
+  BAH: "#0284c7",
+  CAM: "#78716c",
+  RBB: "#f43f5e",
+  SAN: "#14b8a6",
+  SAO: "#ea580c",
+  BOT: "#64748b",
+  CFC: "#15803d",
+  VAS: "#ec4899",
+  MIR: "#eab308",
+  VIT: "#f97316",
+  INT: "#be123c",
+  COR: "#8b5cf6",
+  GRE: "#0ea5e9",
+  REM: "#3b82f6",
+  CHA: "#22c55e",
+};
+
+const CONFIG_METRICA_TRAJ = {
+  prob_rebaixamento: {
+    rotulo: "Risco de Rebaixamento (Z4)",
+    rgbHeatmap: "220, 38, 38",
+    ehPct: true,
+    inverterDelta: true,
+  },
+  prob_libertadores: {
+    rotulo: "Chance de Libertadores (G6)",
+    rgbHeatmap: "22, 163, 74",
+    ehPct: true,
+    inverterDelta: false,
+  },
+  prob_sulamericana: {
+    rotulo: "Chance de Sul-Americana",
+    rgbHeatmap: "56, 189, 248",
+    ehPct: true,
+    inverterDelta: false,
+  },
+  prob_titulo: {
+    rotulo: "Probabilidade de Título",
+    rgbHeatmap: "217, 119, 6",
+    ehPct: true,
+    inverterDelta: false,
+  },
+  media_pontos_mc: {
+    rotulo: "Pontos Médios Projetados (20 Clubes)",
+    rgbHeatmap: "59, 130, 246",
+    ehPct: false,
+    ehPosicao: false,
+    inverterDelta: false,
+  },
+  posicao_atual: {
+    rotulo: "Classificação Geral (20 Clubes)",
+    rgbHeatmap: "22, 163, 74",
+    ehPct: false,
+    ehPosicao: true,
+    inverterDelta: true,
+  },
+};
+
+function aplicarDestaqueTrajetoria(sigla) {
+  siglaDestaqueTrajetoria = sigla || null;
+  document.querySelectorAll(".traj-line-group").forEach((g) => {
+    const s = g.dataset.sigla;
+    g.classList.toggle("is-highlighted", Boolean(sigla && s === sigla));
+    g.classList.toggle("is-dimmed", Boolean(sigla && s !== sigla));
+  });
+  document.querySelectorAll(".traj-legend-item").forEach((el) => {
+    const s = el.dataset.sigla;
+    el.classList.toggle("is-highlighted", Boolean(sigla && s === sigla));
+    el.classList.toggle("is-dimmed", Boolean(sigla && s !== sigla));
+  });
+  document.querySelectorAll("#tbody-trajetoria tr").forEach((tr) => {
+    const s = tr.dataset.sigla;
+    tr.classList.toggle("is-highlighted", Boolean(sigla && s === sigla));
+  });
+}
+
+function renderizarGraficoSVGTrajetoria(marcos, clubes, metrica, cfg) {
+  const svgContainer = document.getElementById("trajetoria-svg-container");
+  const legendContainer = document.getElementById("trajetoria-legend");
+  if (!svgContainer || !legendContainer) return;
+
+  if (!marcos || marcos.length === 0) {
+    svgContainer.innerHTML = "";
+    legendContainer.innerHTML = "";
+    return;
+  }
+
+  let series = clubes
+    .map((c) => {
+      const valores = c.historico.map((h) => (h ? Number(h[metrica]) : null));
+      const validos = valores.filter((v) => v !== null);
+      const maxVal = validos.length ? Math.max(...validos) : 0;
+      const minVal = validos.length ? Math.min(...validos) : 0;
+      const ultimo = validos.length ? validos[validos.length - 1] : 0;
+      return {
+        clube: c.clube,
+        sigla: c.sigla,
+        cor: CORES_LINHA_TRAJETORIA[c.sigla] || "#64748b",
+        valores,
+        maxVal,
+        minVal,
+        variacao: maxVal - minVal,
+        ultimo,
+      };
+    })
+    .filter((s) => s.valores.some((v) => v !== null));
+
+  if (cfg.ehPct) {
+    series = series.filter((s) => s.maxVal >= 0.5 && s.minVal < 99.5);
+    if (series.length === 0) {
+      series = clubes
+        .map((c) => {
+          const valores = c.historico.map((h) => (h ? Number(h[metrica]) : null));
+          const validos = valores.filter((v) => v !== null);
+          return {
+            clube: c.clube,
+            sigla: c.sigla,
+            cor: CORES_LINHA_TRAJETORIA[c.sigla] || "#64748b",
+            valores,
+            maxVal: validos.length ? Math.max(...validos) : 0,
+            variacao: 0,
+            ultimo: validos.length ? validos[validos.length - 1] : 0,
+          };
+        })
+        .filter((s) => s.maxVal > 0)
+        .slice(0, 8);
+    }
+    series.sort((a, b) => b.ultimo - a.ultimo || b.maxVal - a.maxVal);
+    series = series.slice(0, 10);
+  } else if (cfg.ehPosicao) {
+    series.sort((a, b) => a.ultimo - b.ultimo);
+  } else {
+    series.sort((a, b) => b.ultimo - a.ultimo || b.variacao - a.variacao);
+  }
+
+  const W = 920;
+  const H = series.length > 12 ? 490 : 300;
+  const padL = 48;
+  const padR = 136;
+  const padT = 22;
+  const padB = 34;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+
+  let yMin = 0;
+  let yMax = 100;
+  if (cfg.ehPosicao) {
+    yMin = 1;
+    yMax = 20;
+  } else if (!cfg.ehPct) {
+    const todos = series.flatMap((s) => s.valores.filter((v) => v !== null));
+    yMin = todos.length ? Math.floor(Math.min(...todos) / 5) * 5 : 20;
+    yMax = todos.length ? Math.ceil(Math.max(...todos) / 5) * 5 : 90;
+    if (yMax <= yMin) yMax = yMin + 10;
+  }
+
+  const xPos = (i) =>
+    marcos.length === 1 ? padL + plotW / 2 : padL + (i / (marcos.length - 1)) * plotW;
+  const yPos = (val) =>
+    cfg.ehPosicao
+      ? padT + ((val - yMin) / (yMax - yMin)) * plotH
+      : padT + (1 - (val - yMin) / (yMax - yMin)) * plotH;
+
+  const yTicks = cfg.ehPosicao
+    ? [1, 4, 6, 12, 17, 20]
+    : [0, 0.25, 0.5, 0.75, 1].map((t) => yMin + t * (yMax - yMin));
+  const gridLinesHTML = yTicks
+    .map((val) => {
+      const y = yPos(val).toFixed(1);
+      const label = cfg.ehPct
+        ? `${Math.round(val)}%`
+        : cfg.ehPosicao
+          ? `${Math.round(val)}º`
+          : `${Math.round(val)}`;
+      return `
+        <line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" class="traj-grid-line" />
+        <text x="${padL - 8}" y="${Number(y) + 4}" text-anchor="end" class="traj-axis-text">${label}</text>
+      `;
+    })
+    .join("");
+
+  const xLabelsHTML = marcos
+    .map((m, idx) => {
+      const x = xPos(idx).toFixed(1);
+      return `
+        <line x1="${x}" y1="${padT}" x2="${x}" y2="${H - padB}" class="traj-grid-line" />
+        <text x="${x}" y="${H - 10}" text-anchor="middle" class="traj-axis-text">${escaparHTML(m.rotulo_curto)}</text>
+      `;
+    })
+    .join("");
+
+  // Calcula posições dos rótulos à direita com anticolisão vertical
+  const rotulosDireita = series
+    .map((s) => {
+      const lastIdx = s.valores.map((v, i) => (v !== null ? i : -1)).filter((i) => i >= 0).pop();
+      const val = lastIdx !== undefined ? s.valores[lastIdx] : 0;
+      return {
+        sigla: s.sigla,
+        cor: s.cor,
+        x: xPos(lastIdx ?? 0),
+        yAlvo: yPos(val),
+        val,
+      };
+    })
+    .sort((a, b) => a.yAlvo - b.yAlvo);
+
+  const minGap = series.length > 12 ? 19 : 15;
+  for (let i = 1; i < rotulosDireita.length; i += 1) {
+    if (rotulosDireita[i].yAlvo - rotulosDireita[i - 1].yAlvo < minGap) {
+      rotulosDireita[i].yAlvo = rotulosDireita[i - 1].yAlvo + minGap;
+    }
+  }
+  const maxYLabel = H - padB - 4;
+  for (let i = rotulosDireita.length - 1; i >= 0; i -= 1) {
+    if (rotulosDireita[i].yAlvo > maxYLabel) {
+      rotulosDireita[i].yAlvo = maxYLabel;
+    }
+    if (i > 0 && rotulosDireita[i].yAlvo - rotulosDireita[i - 1].yAlvo < minGap) {
+      rotulosDireita[i - 1].yAlvo = rotulosDireita[i].yAlvo - minGap;
+    }
+  }
+  const mapaYRotulo = {};
+  rotulosDireita.forEach((r) => {
+    mapaYRotulo[r.sigla] = r.yAlvo;
+  });
+
+  const pathsHTML = series
+    .map((s) => {
+      const pontos = s.valores
+        .map((v, idx) => (v === null ? null : { x: xPos(idx), y: yPos(v), v }))
+        .filter(Boolean);
+      if (pontos.length === 0) return "";
+
+      const d = pontos
+        .map((pt, i) => `${i === 0 ? "M" : "L"} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`)
+        .join(" ");
+
+      const circulos = pontos
+        .map((pt) => {
+          const valFmt = cfg.ehPct
+            ? `${pt.v.toFixed(1)}%`
+            : cfg.ehPosicao
+              ? `${Math.round(pt.v)}º`
+              : `${pt.v.toFixed(1)} pts`;
+          return `<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="4" fill="${s.cor}" stroke="#ffffff" stroke-width="1.5"><title>${escaparHTML(s.clube)}: ${valFmt}</title></circle>`;
+        })
+        .join("");
+
+      const ultimoPt = pontos[pontos.length - 1];
+      const yLabel = mapaYRotulo[s.sigla] ?? ultimoPt.y;
+      const textoFinal = cfg.ehPct
+        ? `${s.sigla} ${ultimoPt.v.toFixed(1)}%`
+        : cfg.ehPosicao
+          ? `${s.sigla} ${Math.round(ultimoPt.v)}º`
+          : `${s.sigla} ${ultimoPt.v.toFixed(1)} pts`;
+
+      return `
+        <g class="traj-line-group" data-sigla="${escaparHTML(s.sigla)}">
+          <path d="${d}" fill="none" stroke="${s.cor}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+          ${circulos}
+          <text x="${(ultimoPt.x + 10).toFixed(1)}" y="${(yLabel + 4).toFixed(1)}" class="traj-end-label" style="fill: ${s.cor};">
+            ${escaparHTML(textoFinal)}
+          </text>
+        </g>
+      `;
+    })
+    .join("");
+
+  svgContainer.innerHTML = `
+    <svg viewBox="0 0 ${W} ${H}" class="traj-svg" role="img" aria-label="Curva de evolução por rodada: ${escaparHTML(cfg.rotulo)}">
+      ${gridLinesHTML}
+      ${xLabelsHTML}
+      ${pathsHTML}
+    </svg>
+  `;
+
+  legendContainer.innerHTML = series
+    .map((s) => {
+      const valFmt = cfg.ehPct
+        ? `${s.ultimo.toFixed(1)}%`
+        : cfg.ehPosicao
+          ? `${Math.round(s.ultimo)}º`
+          : `${s.ultimo.toFixed(1)} pts`;
+      return `
+        <button type="button" class="traj-legend-item" data-sigla="${escaparHTML(s.sigla)}">
+          <span class="traj-legend-dot" style="background: ${s.cor};"></span>
+          ${renderizarEscudoHTML(s.sigla, s.clube)}
+          <span>${escaparHTML(s.sigla)} · ${valFmt}</span>
+        </button>
+      `;
+    })
+    .join("");
+
+  svgContainer.querySelectorAll(".traj-line-group").forEach((g) => {
+    g.addEventListener("mouseenter", () => aplicarDestaqueTrajetoria(g.dataset.sigla));
+    g.addEventListener("mouseleave", () => aplicarDestaqueTrajetoria(null));
+  });
+
+  legendContainer.querySelectorAll(".traj-legend-item").forEach((btn) => {
+    btn.addEventListener("mouseenter", () => aplicarDestaqueTrajetoria(btn.dataset.sigla));
+    btn.addEventListener("mouseleave", () => aplicarDestaqueTrajetoria(null));
+  });
+}
+
+function renderizarAbaTrajetoria() {
+  const thead = document.getElementById("thead-trajetoria");
+  const tbody = document.getElementById("tbody-trajetoria");
+  const resumoEl = document.getElementById("traj-resumo-texto");
+  if (!thead || !tbody || !trajetoriaSnapshots) return;
+
+  const marcos = trajetoriaSnapshots.marcos || [];
+  const clubes = trajetoriaSnapshots.clubes || [];
+  const cfg = CONFIG_METRICA_TRAJ[metricaTrajetoriaAtiva] || CONFIG_METRICA_TRAJ.prob_rebaixamento;
+
+  if (resumoEl) {
+    resumoEl.textContent = `${cfg.rotulo} · ${marcos.length} marco(s) salvo(s)`;
+  }
+
+  renderizarGraficoSVGTrajetoria(marcos, clubes, metricaTrajetoriaAtiva, cfg);
+
+  const thMarcos = marcos
+    .map((m) => `<th>${escaparHTML(m.rotulo_curto)}</th>`)
+    .join("");
+
+  const labelSaldo =
+    marcos.length >= 2
+      ? `Saldo (${marcos[0].rotulo_curto.split(" ")[0]} → ${marcos[marcos.length - 1].rotulo_curto.split(" ")[0]})`
+      : "Saldo";
+
+  thead.innerHTML = `
+    <tr>
+      <th>#</th>
+      <th class="col-left">Clube</th>
+      ${thMarcos}
+      <th>${escaparHTML(labelSaldo)}</th>
+    </tr>
+  `;
+
+  tbody.innerHTML = clubes
+    .map((c) => {
+      const zona = classeZonaPosicao(c.posicao_atual);
+      const validos = c.historico.filter((h) => h !== null);
+      const primeiro = validos.length ? Number(validos[0][metricaTrajetoriaAtiva]) : null;
+      const ultimo = validos.length ? Number(validos[validos.length - 1][metricaTrajetoriaAtiva]) : null;
+
+      const celulas = c.historico
+        .map((h) => {
+          if (!h) {
+            return `<td class="traj-cell-heatmap"><span class="pending-text">-</span></td>`;
+          }
+          const val = Number(h[metricaTrajetoriaAtiva]);
+          const textoVal = cfg.ehPct
+            ? `${val.toFixed(1)}%`
+            : cfg.ehPosicao
+              ? `${Math.round(val)}º`
+              : `${val.toFixed(1)}`;
+          const textoSub = cfg.ehPosicao
+            ? `${h.pontos_atuais} pts`
+            : `${h.posicao_atual}º · ${h.pontos_atuais} pts`;
+          const intensidade = cfg.ehPct
+            ? Math.max(0, Math.min(1, val / 100))
+            : cfg.ehPosicao
+              ? Math.max(0, Math.min(1, (21 - val) / 20))
+              : Math.max(0, Math.min(1, (val - 25) / 60));
+          const alpha = (intensidade * 0.24).toFixed(3);
+          const bgStyle = intensidade > 0.005 ? `background-color: rgba(${cfg.rgbHeatmap}, ${alpha});` : "";
+
+          return `
+            <td class="traj-cell-heatmap" style="${bgStyle}">
+              <div class="traj-cell-val">${textoVal}</div>
+              <div class="traj-cell-sub">${textoSub}</div>
+            </td>
+          `;
+        })
+        .join("");
+
+      let deltaHTML = `<span class="delta-val flat">=</span>`;
+      if (primeiro !== null && ultimo !== null) {
+        if (cfg.ehPosicao) {
+          const ganho = Math.round(primeiro - ultimo);
+          const texto = ganho > 0 ? `+${ganho}` : `${ganho}`;
+          const cls = ganho > 0 ? "up" : ganho < 0 ? "down" : "flat";
+          deltaHTML = `<span class="delta-val ${cls}">${texto}</span>`;
+        } else {
+          const diff = Number((ultimo - primeiro).toFixed(1));
+          const sufixo = cfg.ehPct ? " p.p." : " pts";
+          const texto = diff > 0 ? `+${diff.toFixed(1)}${sufixo}` : `${diff.toFixed(1)}${sufixo}`;
+          let cls = "flat";
+          if (Math.abs(diff) >= 0.1) {
+            const bom = cfg.inverterDelta ? diff < 0 : diff > 0;
+            cls = bom ? "up" : "down";
+          }
+          deltaHTML = `<span class="delta-val ${cls}">${texto}</span>`;
+        }
+      }
+
+      return `
+        <tr class="${zona}" data-sigla="${escaparHTML(c.sigla)}">
+          <td class="cell-pos-audit"><strong>${c.posicao_atual}º</strong></td>
+          <td class="col-left">
+            <div class="club-wrap">
+              ${renderizarEscudoHTML(c.sigla, c.clube)}
+              <span class="club-name-strong">
+                <span class="club-name-full">${escaparHTML(c.clube)}</span>
+                <span class="club-name-short">${escaparHTML(c.sigla)}</span>
+              </span>
+            </div>
+          </td>
+          ${celulas}
+          <td>${deltaHTML}</td>
+        </tr>
+      `;
+    })
+    .join("");
+
+  tbody.querySelectorAll("tr").forEach((tr) => {
+    tr.addEventListener("mouseenter", () => aplicarDestaqueTrajetoria(tr.dataset.sigla));
+    tr.addEventListener("mouseleave", () => aplicarDestaqueTrajetoria(null));
+  });
 }
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -508,17 +945,29 @@ document.addEventListener("DOMContentLoaded", () => {
       });
       document.getElementById("tab-poisson").hidden = tabAlvo !== "poisson";
       document.getElementById("tab-montecarlo").hidden = tabAlvo !== "montecarlo";
+      document.getElementById("tab-trajetoria").hidden = tabAlvo !== "trajetoria";
     });
   });
 
-  // Filtros de Status e Rodada
-  document.querySelectorAll(".filter-pill").forEach((pill) => {
+  // Filtros de Status e Rodada (Aba Poisson)
+  document.querySelectorAll(".filter-pill[data-status]").forEach((pill) => {
     pill.addEventListener("click", () => {
       filtroStatusAtivo = pill.dataset.status;
-      document.querySelectorAll(".filter-pill").forEach((p) => {
+      document.querySelectorAll(".filter-pill[data-status]").forEach((p) => {
         p.classList.toggle("active", p.dataset.status === filtroStatusAtivo);
       });
       renderizarTabelaPoisson();
+    });
+  });
+
+  // Filtro de Objetivo (Aba Trajetória por Rodada)
+  document.querySelectorAll(".filter-pill[data-traj-metrica]").forEach((pill) => {
+    pill.addEventListener("click", () => {
+      metricaTrajetoriaAtiva = pill.dataset.trajMetrica;
+      document.querySelectorAll(".filter-pill[data-traj-metrica]").forEach((p) => {
+        p.classList.toggle("active", p.dataset.trajMetrica === metricaTrajetoriaAtiva);
+      });
+      renderizarAbaTrajetoria();
     });
   });
 
