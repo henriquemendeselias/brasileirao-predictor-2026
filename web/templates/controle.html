@@ -3,8 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Histórico do Modelo | Brasileirão 2026</title>
+  <title>Histórico do Modelo | Preditor do Brasileirão 2026</title>
   <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/logo_brasileirao.png') }}" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" />
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
   <script>
     (function () {
@@ -16,52 +19,31 @@
   </script>
 </head>
 <body>
-  <header class="topbar">
-    <div class="topbar-container">
-      <div class="brand-wrap">
-        <img src="{{ url_for('static', filename='img/logo_brasileirao.png') }}" alt="Logo Brasileirão" class="brand-logo" />
-        <div class="brand">
-          <h1>Histórico do Modelo</h1>
-          <p class="subtitle">Previsões de Poisson e Monte Carlo comparadas aos resultados reais</p>
-        </div>
-      </div>
+  {% set pagina_ativa = 'historico' %}
+  {% include '_topbar.html' %}
 
-      <div class="actions-bar">
+  <main class="control-layout">
+    <header class="control-hero">
+      <div class="panorama-hero-text">
+        <h1>Histórico do Modelo</h1>
+        <p>Previsões de Poisson e Monte Carlo comparadas aos resultados reais</p>
+      </div>
+      <div class="control-hero-actions">
         <select id="select-snapshot" class="snapshot-select" aria-label="Selecionar Snapshot"></select>
         <button id="btn-salvar-snapshot" class="btn btn-primary" type="button" title="Congela as previsões da base atual em um novo snapshot">
           Salvar snapshot
         </button>
-        <a href="/" class="btn btn-outline">Voltar ao simulador</a>
-        <button id="btn-tema" class="btn-theme-icon" type="button" title="Alternar entre Modo Claro e Modo Escuro" aria-label="Alternar tema">
-          <svg class="icon-moon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-          </svg>
-          <svg class="icon-sun" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="5"></circle>
-            <line x1="12" y1="1" x2="12" y2="3"></line>
-            <line x1="12" y1="21" x2="12" y2="23"></line>
-            <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
-            <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
-            <line x1="1" y1="12" x2="3" y2="12"></line>
-            <line x1="21" y1="12" x2="23" y2="12"></line>
-            <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
-            <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
-          </svg>
-        </button>
       </div>
-    </div>
-  </header>
+    </header>
 
-  <main class="control-layout">
-    <div id="feedback-snapshot" class="feedback-banner" hidden></div>
+    <div id="feedback-snapshot" class="feedback-banner" aria-live="polite" hidden></div>
 
-    <!-- FAIXA EDITORIAL DE MÉTRICAS -->
+    <!-- FAIXA ENXUTA DE MÉTRICAS -->
     <section class="kpi-strip" aria-label="Indicadores de desempenho">
-      <article class="kpi-cell">
+      <article class="kpi-cell" id="kpi-card-recorte">
         <div class="kpi-label">Recorte</div>
         <div class="kpi-value" id="kpi-jogos-marco">-</div>
-        <div class="kpi-meta" id="kpi-data-snapshot">Carregando histórico...</div>
-        <div class="kpi-subdetail" id="kpi-medias-liga"></div>
+        <div class="kpi-meta" id="kpi-data-snapshot">Carregando histórico…</div>
       </article>
 
       <article class="kpi-cell">
@@ -70,28 +52,25 @@
         <div class="kpi-progress-track">
           <div class="kpi-progress-fill" id="kpi-progresso-barra" style="width: 0%;"></div>
         </div>
-        <div class="kpi-meta" id="kpi-pendentes-texto">Aguardando dados...</div>
+        <div class="kpi-meta" id="kpi-pendentes-texto">Aguardando dados…</div>
       </article>
 
-      <article class="kpi-cell">
+      <article class="kpi-cell" id="kpi-card-1x2">
         <div class="kpi-label">Acerto 1X2</div>
         <div class="kpi-value" id="kpi-taxa-1x2">-</div>
         <div class="kpi-meta" id="kpi-detalhe-1x2">Aguardando novos resultados</div>
-        <div class="kpi-subdetail" id="kpi-prob-media-real"></div>
       </article>
 
-      <article class="kpi-cell">
+      <article class="kpi-cell" title="Moda exata da matriz conjunta 9x9 de Poisson">
         <div class="kpi-label">Placares exatos</div>
         <div class="kpi-value" id="kpi-taxa-exato">-</div>
         <div class="kpi-meta" id="kpi-detalhe-exato">Moda da matriz 9x9</div>
-        <div class="kpi-subdetail">Comparação direta com o placar oficial</div>
       </article>
 
-      <article class="kpi-cell">
+      <article class="kpi-cell" id="kpi-card-brier" title="0.00 = previsão perfeita · 0.67 = chute aleatório · 2.00 = erro total">
         <div class="kpi-label">Erro Probabilístico (Brier)</div>
         <div class="kpi-value" id="kpi-brier-valor">-</div>
         <div class="kpi-meta" id="kpi-brier-skill">Aguardando resultados</div>
-        <div class="kpi-subdetail" id="kpi-rps-logloss">0.00 = cravou · 0.67 = chute cego · 2.00 = erro total</div>
       </article>
     </section>
 
@@ -183,7 +162,7 @@
         <div class="filters-bar">
           <div class="filter-pills" role="group" aria-label="Selecionar objetivo da trajetória">
             <button class="filter-pill active" data-traj-metrica="prob_rebaixamento" type="button">Rebaixamento (Z4)</button>
-            <button class="filter-pill" data-traj-metrica="prob_libertadores" type="button">Libertadores (G6)</button>
+            <button class="filter-pill" data-traj-metrica="prob_libertadores" type="button">Libertadores (G7)</button>
             <button class="filter-pill" data-traj-metrica="prob_sulamericana" type="button">Sul-Americana</button>
             <button class="filter-pill" data-traj-metrica="prob_titulo" type="button">Título</button>
             <button class="filter-pill" data-traj-metrica="media_pontos_mc" type="button">Pontos Projetados</button>

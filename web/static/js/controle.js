@@ -49,9 +49,9 @@ function limparTravessoes(texto) {
 }
 
 function classeZonaPosicao(posicao) {
-  if (posicao <= 4) return "zone-liberta";
-  if (posicao <= 6) return "zone-preliberta";
-  if (posicao <= 12) return "zone-sula";
+  if (posicao <= 5) return "zone-liberta";
+  if (posicao <= 7) return "zone-preliberta";
+  if (posicao <= 13) return "zone-sula";
   if (posicao >= 17) return "zone-z4";
   return "zone-neutra";
 }
@@ -112,8 +112,10 @@ function renderizarKPIs(kpis) {
   const muMAtual = Number(mAtual.media_gols_mandante || 0).toFixed(2);
   const muVAtual = Number(mAtual.media_gols_visitante || 0).toFixed(2);
 
-  document.getElementById("kpi-medias-liga").textContent =
-    `Média liga (M/F): ${muMSnap}/${muVSnap} → ${muMAtual}/${muVAtual}`;
+  const cardRecorte = document.getElementById("kpi-card-recorte");
+  if (cardRecorte) {
+    cardRecorte.title = `Média liga (Casa/Fora): ${muMSnap}/${muVSnap} → ${muMAtual}/${muVAtual}`;
+  }
 
   const totalPrev = kpis.total_previstos_no_snapshot || 0;
   const totalAud = kpis.total_auditados || 0;
@@ -125,12 +127,14 @@ function renderizarKPIs(kpis) {
   document.getElementById("kpi-pendentes-texto").textContent =
     `${totalAud} realizados · ${totalPend} pendentes (${pctProgresso}%)`;
 
+  const card1x2 = document.getElementById("kpi-card-1x2");
   if (totalAud > 0) {
     document.getElementById("kpi-taxa-1x2").textContent = `${Number(kpis.taxa_tendencia_1x2).toFixed(1)}%`;
     document.getElementById("kpi-detalhe-1x2").textContent =
       `${kpis.acertos_tendencia_1x2} de ${totalAud} jogos`;
-    document.getElementById("kpi-prob-media-real").textContent =
-      `Prob. média no desfecho real: ${Number(kpis.media_prob_desfecho_real).toFixed(1)}%`;
+    if (card1x2) {
+      card1x2.title = `Probabilidade média atribuída ao desfecho real: ${Number(kpis.media_prob_desfecho_real).toFixed(1)}%`;
+    }
 
     document.getElementById("kpi-taxa-exato").textContent = `${Number(kpis.taxa_placar_exato).toFixed(1)}%`;
     document.getElementById("kpi-detalhe-exato").textContent =
@@ -146,23 +150,18 @@ function renderizarKPIs(kpis) {
     } else {
       elSkill.innerHTML = `<span class="kpi-skill is-neg">${Math.abs(bss).toFixed(1)}% pior que chute cego</span>`;
     }
-    document.getElementById("kpi-rps-logloss").textContent =
-      "0.00 = cravou · 0.67 = chute cego · 2.00 = erro total";
   } else {
     document.getElementById("kpi-taxa-1x2").textContent = "-";
-    document.getElementById("kpi-detalhe-1x2").textContent =
-      "Aguardando novos resultados";
-    document.getElementById("kpi-prob-media-real").textContent =
-      `${totalPrev} jogos em aberto desde o recorte`;
+    document.getElementById("kpi-detalhe-1x2").textContent = "Aguardando novos resultados";
+    if (card1x2) {
+      card1x2.title = `${totalPrev} jogos em aberto desde o recorte`;
+    }
 
     document.getElementById("kpi-taxa-exato").textContent = "-";
-    document.getElementById("kpi-detalhe-exato").textContent =
-      `0 de ${totalPrev} jogos avaliados`;
+    document.getElementById("kpi-detalhe-exato").textContent = `0 de ${totalPrev} jogos avaliados`;
 
     document.getElementById("kpi-brier-valor").textContent = "-";
     document.getElementById("kpi-brier-skill").textContent = "Aguardando resultados";
-    document.getElementById("kpi-rps-logloss").textContent =
-      "0.00 = cravou · 0.67 = chute cego · 2.00 = erro total";
   }
 }
 
@@ -314,12 +313,22 @@ function renderizarTabelaPoisson() {
 function formatarDeltaEditorial(valor, unidade = "%", inverterSinal = false, casas = 1) {
   const num = Number(valor);
   if (Math.abs(num) < 0.05) {
-    return `<span class="delta-val flat">0.0${unidade}</span>`;
+    return `<span class="delta-pill flat">0.0${unidade}</span>`;
   }
   const bom = inverterSinal ? num < 0 : num > 0;
   const sinal = num > 0 ? "+" : "";
   const classe = bom ? "up" : "down";
-  return `<span class="delta-val ${classe}">${sinal}${num.toFixed(casas)}${unidade}</span>`;
+  return `<span class="delta-pill ${classe}">${sinal}${num.toFixed(casas)}${unidade}</span>`;
+}
+
+function renderizarCelulaComparativaMC(antes, agora, delta, unidade = "%", inverterSinal = false, casas = 1) {
+  const tooltip = `Antes: ${Number(antes).toFixed(casas)}${unidade} → Agora: ${Number(agora).toFixed(casas)}${unidade}`;
+  return `
+    <div class="compare-pair" title="${tooltip}">
+      <strong class="mc-now-val">${Number(agora).toFixed(casas)}${unidade}</strong>
+      ${formatarDeltaEditorial(delta, unidade, inverterSinal, casas)}
+    </div>
+  `;
 }
 
 function renderizarTabelaMonteCarlo() {
@@ -336,11 +345,11 @@ function renderizarTabelaMonteCarlo() {
     const tr = document.createElement("tr");
     tr.className = classeZonaPosicao(item.posicao_agora);
 
-    let deltaPosHTML = '<span class="delta-pos flat">=</span>';
+    let deltaPosHTML = "";
     if (item.delta_posicao > 0) {
-      deltaPosHTML = `<span class="delta-pos up">+${item.delta_posicao}</span>`;
+      deltaPosHTML = `<span class="pos-delta up" title="Subiu ${item.delta_posicao} pos. (antes ${item.posicao_antes}º)">▲${item.delta_posicao}</span>`;
     } else if (item.delta_posicao < 0) {
-      deltaPosHTML = `<span class="delta-pos down">${item.delta_posicao}</span>`;
+      deltaPosHTML = `<span class="pos-delta down" title="Caiu ${Math.abs(item.delta_posicao)} pos. (antes ${item.posicao_antes}º)">▼${Math.abs(item.delta_posicao)}</span>`;
     }
 
     const deltaPtsTexto =
@@ -348,12 +357,18 @@ function renderizarTabelaMonteCarlo() {
         ? ` <span class="pts-delta">(+${item.delta_pontos})</span>`
         : "";
 
+    const pctAgora = Math.max(0, Math.min(100, Number(item.valor_inteligente_agora)));
+    const tipObj = `No snapshot: ${escaparHTML(item.rotulo_inteligente_antes)} ${Number(item.valor_inteligente_antes).toFixed(1)}%`;
+    const tipPos = `No snapshot: ${item.posicao_mais_provavel_antes}º (${Number(item.prob_pos_mais_provavel_antes).toFixed(1)}%)`;
+
     tr.innerHTML = `
-      <td class="cell-pos-audit">
-        <strong>${item.posicao_agora}º</strong>
-        <div>${deltaPosHTML}</div>
+      <td class="cell-pos-audit" title="Posição no snapshot: ${item.posicao_antes}º">
+        <span class="pos-stack">
+          <span class="pos-num">${item.posicao_agora}º</span>
+          ${deltaPosHTML}
+        </span>
       </td>
-      <td class="col-left">
+      <td class="col-left" title="No snapshot: ${item.pontos_antes} pts">
         <div class="club-wrap">
           ${renderizarEscudoHTML(item.sigla, item.clube)}
           <div>
@@ -361,60 +376,32 @@ function renderizarTabelaMonteCarlo() {
               <span class="club-name-full">${escaparHTML(item.clube)}</span>
               <span class="club-name-short">${escaparHTML(item.sigla)}</span>
             </div>
-            <div class="audit-sub">${item.pontos_antes} → ${item.pontos_agora} pts${deltaPtsTexto}</div>
+            <div class="audit-sub">${item.pontos_agora} pts${deltaPtsTexto}</div>
           </div>
         </div>
       </td>
-      <td class="col-left">
-        <div class="obj-stack">
-          <div class="mc-item mc-tone-${escaparHTML(item.cor_inteligente_antes)} obj-before">
-            <i class="mc-sq"></i>
-            <span class="mc-label">${escaparHTML(item.rotulo_inteligente_antes)}</span>
-            <span class="pct-inline">${Number(item.valor_inteligente_antes).toFixed(1)}%</span>
-          </div>
-          <div class="mc-item mc-tone-${escaparHTML(item.cor_inteligente_agora)} obj-now">
-            <i class="mc-sq"></i>
+      <td class="col-left" title="${tipObj}">
+        <span class="mc-item mc-tone-${escaparHTML(item.cor_inteligente_agora)}">
+          <span class="mc-head">
             <span class="mc-label">${escaparHTML(item.rotulo_inteligente_agora)}</span>
-            <strong class="mc-val">${Number(item.valor_inteligente_agora).toFixed(1)}%</strong>
-          </div>
-        </div>
+            <strong class="mc-val">${pctAgora.toFixed(1)}%</strong>
+          </span>
+          <span class="mc-bar" aria-hidden="true">
+            <span class="mc-bar-fill" style="width:${pctAgora.toFixed(1)}%"></span>
+          </span>
+        </span>
       </td>
-      <td>
+      <td title="${tipPos}">
         <div class="compare-pair">
-          <span class="audit-sub">${item.posicao_mais_provavel_antes}º (${Number(item.prob_pos_mais_provavel_antes).toFixed(1)}%)</span>
-          <strong>→ ${item.posicao_mais_provavel_agora}º (${Number(item.prob_pos_mais_provavel_agora).toFixed(1)}%)</strong>
+          <strong class="mc-now-val">${item.posicao_mais_provavel_agora}º</strong>
+          <span class="audit-sub">${Number(item.prob_pos_mais_provavel_agora).toFixed(1)}%</span>
         </div>
       </td>
-      <td>
-        <div class="compare-pair">
-          <span class="audit-sub">${Number(item.prob_titulo_antes).toFixed(1)}% → <strong>${Number(item.prob_titulo_agora).toFixed(1)}%</strong></span>
-          ${formatarDeltaEditorial(item.delta_titulo, "%", false, 1)}
-        </div>
-      </td>
-      <td>
-        <div class="compare-pair">
-          <span class="audit-sub">${Number(item.prob_libertadores_antes).toFixed(1)}% → <strong>${Number(item.prob_libertadores_agora).toFixed(1)}%</strong></span>
-          ${formatarDeltaEditorial(item.delta_libertadores, "%", false, 1)}
-        </div>
-      </td>
-      <td>
-        <div class="compare-pair">
-          <span class="audit-sub">${Number(item.prob_sulamericana_antes).toFixed(1)}% → <strong>${Number(item.prob_sulamericana_agora).toFixed(1)}%</strong></span>
-          ${formatarDeltaEditorial(item.delta_sulamericana, "%", false, 1)}
-        </div>
-      </td>
-      <td>
-        <div class="compare-pair">
-          <span class="audit-sub">${Number(item.prob_rebaixamento_antes).toFixed(1)}% → <strong>${Number(item.prob_rebaixamento_agora).toFixed(1)}%</strong></span>
-          ${formatarDeltaEditorial(item.delta_rebaixamento, "%", true, 1)}
-        </div>
-      </td>
-      <td>
-        <div class="compare-pair">
-          <span class="audit-sub">${Number(item.media_pontos_mc_antes).toFixed(1)} → <strong>${Number(item.media_pontos_mc_agora).toFixed(1)}</strong></span>
-          ${formatarDeltaEditorial(item.delta_media_pontos_mc, "", false, 1)}
-        </div>
-      </td>
+      <td>${renderizarCelulaComparativaMC(item.prob_titulo_antes, item.prob_titulo_agora, item.delta_titulo, "%", false, 1)}</td>
+      <td>${renderizarCelulaComparativaMC(item.prob_libertadores_antes, item.prob_libertadores_agora, item.delta_libertadores, "%", false, 1)}</td>
+      <td>${renderizarCelulaComparativaMC(item.prob_sulamericana_antes, item.prob_sulamericana_agora, item.delta_sulamericana, "%", false, 1)}</td>
+      <td>${renderizarCelulaComparativaMC(item.prob_rebaixamento_antes, item.prob_rebaixamento_agora, item.delta_rebaixamento, "%", true, 1)}</td>
+      <td>${renderizarCelulaComparativaMC(item.media_pontos_mc_antes, item.media_pontos_mc_agora, item.delta_media_pontos_mc, "", false, 1)}</td>
     `;
     tbody.appendChild(tr);
   });
@@ -524,14 +511,14 @@ const CONFIG_METRICA_TRAJ = {
     inverterDelta: true,
   },
   prob_libertadores: {
-    rotulo: "Chance de Libertadores (G6)",
-    rgbHeatmap: "22, 163, 74",
+    rotulo: "Chance de Libertadores (G7)",
+    rgbHeatmap: "234, 88, 12",
     ehPct: true,
     inverterDelta: false,
   },
   prob_sulamericana: {
     rotulo: "Chance de Sul-Americana",
-    rgbHeatmap: "56, 189, 248",
+    rgbHeatmap: "30, 64, 175",
     ehPct: true,
     inverterDelta: false,
   },
@@ -663,7 +650,7 @@ function renderizarGraficoSVGTrajetoria(marcos, clubes, metrica, cfg) {
       : padT + (1 - (val - yMin) / (yMax - yMin)) * plotH;
 
   const yTicks = cfg.ehPosicao
-    ? [1, 4, 6, 12, 17, 20]
+    ? [1, 5, 7, 13, 17, 20]
     : [0, 0.25, 0.5, 0.75, 1].map((t) => yMin + t * (yMax - yMin));
   const gridLinesHTML = yTicks
     .map((val) => {
@@ -875,13 +862,13 @@ function renderizarAbaTrajetoria() {
         })
         .join("");
 
-      let deltaHTML = `<span class="delta-val flat">=</span>`;
+      let deltaHTML = `<span class="delta-pill flat">=</span>`;
       if (primeiro !== null && ultimo !== null) {
         if (cfg.ehPosicao) {
           const ganho = Math.round(primeiro - ultimo);
           const texto = ganho > 0 ? `+${ganho}` : `${ganho}`;
           const cls = ganho > 0 ? "up" : ganho < 0 ? "down" : "flat";
-          deltaHTML = `<span class="delta-val ${cls}">${texto}</span>`;
+          deltaHTML = `<span class="delta-pill ${cls}">${texto}</span>`;
         } else {
           const diff = Number((ultimo - primeiro).toFixed(1));
           const sufixo = cfg.ehPct ? " p.p." : " pts";
@@ -891,7 +878,7 @@ function renderizarAbaTrajetoria() {
             const bom = cfg.inverterDelta ? diff < 0 : diff > 0;
             cls = bom ? "up" : "down";
           }
-          deltaHTML = `<span class="delta-val ${cls}">${texto}</span>`;
+          deltaHTML = `<span class="delta-pill ${cls}">${texto}</span>`;
         }
       }
 
