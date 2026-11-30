@@ -49,3 +49,11 @@ wheels/
 # Sistema Operacional
 .DS_Store
 Thumbs.db
+
+# Agentes e Skills de IA
+.agy/
+.agents/
+
+# Planejamento local e rascunhos
+PLANO_IMPLEMENTACAO.md
+ideias pro preditor.txt
