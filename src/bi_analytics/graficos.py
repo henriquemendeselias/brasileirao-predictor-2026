@@ -67,9 +67,9 @@ def plotar_corrida_titulo(
         )
 
     ax.set_xlim(0, 105)
-    ax.set_xlabel("Probabilidade de Título (%) — 10.000 Simulações de Monte Carlo", fontsize=11, fontweight="bold", color="#334155")
+    ax.set_xlabel("Probabilidade de Título (%) — 50.000 Simulações de Monte Carlo", fontsize=11, fontweight="bold", color="#334155")
     ax.set_title(
-        "Corrida pelo Título — Brasileirão Série A 2026 (Reta Final: 34ª a 38ª Rodada)",
+        "Corrida pelo Título — Brasileirão Série A 2026 (Pós-37ª Rodada: 370/380 Jogos)",
         fontsize=13,
         fontweight="bold",
         color="#0F172A",
@@ -138,7 +138,7 @@ def plotar_termometro_z4(
 
     ax.axvline(50.0, color="#64748B", linestyle=":", linewidth=1.2, label="Limiar de 50% de Risco")
     ax.set_xlim(0, 115)
-    ax.set_xlabel("Probabilidade de Rebaixamento ao Z4 (%) — 10.000 Simulações", fontsize=11, fontweight="bold", color="#334155")
+    ax.set_xlabel("Probabilidade de Rebaixamento ao Z4 (%) — 50.000 Simulações", fontsize=11, fontweight="bold", color="#334155")
     ax.set_title(
         "Termômetro do Rebaixamento (Z4) — Brasileirão Série A 2026",
         fontsize=13,
@@ -215,7 +215,7 @@ def plotar_distribuicao_pontos(
 
     ax.set_xlabel("Pontuação Final ao Término da 38ª Rodada (Intervalo Interquartil e Mediana)", fontsize=11, fontweight="bold", color="#334155")
     ax.set_title(
-        "Distribuição Probabilística da Pontuação Final — 10.000 Campeonatos Simulados",
+        "Distribuição Probabilística da Pontuação Final — 50.000 Campeonatos Simulados",
         fontsize=13,
         fontweight="bold",
         color="#0F172A",
@@ -264,7 +264,7 @@ def plotar_matriz_quadrantes_forcas(
     )
 
     cbar = plt.colorbar(scatter, ax=ax, pad=0.02)
-    cbar.set_label("Pontos Conquistados (Até a 34ª Rodada)", fontsize=10, fontweight="bold", color="#334155")
+    cbar.set_label("Pontos Conquistados (Até a 37ª Rodada)", fontsize=10, fontweight="bold", color="#334155")
 
     # Eixos médios da liga (1.0, 1.0)
     ax.axvline(1.0, color="#475569", linestyle="--", linewidth=1.2, zorder=2)
