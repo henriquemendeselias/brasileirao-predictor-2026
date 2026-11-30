@@ -194,13 +194,13 @@ def plotar_distribuicao_pontos(
     n_total = len(clubes_ordenados)
     for idx_plot, patch in enumerate(bp["boxes"]):
         pos_tabela = n_total - idx_plot  # 1 a 20
-        if pos_tabela <= 4:
+        if pos_tabela <= 5:
             patch.set_facecolor("#10B981")
             patch.set_alpha(0.8)
-        elif pos_tabela <= 6:
+        elif pos_tabela <= 7:
             patch.set_facecolor("#3B82F6")
             patch.set_alpha(0.8)
-        elif pos_tabela <= 12:
+        elif pos_tabela <= 13:
             patch.set_facecolor("#38BDF8")
             patch.set_alpha(0.75)
         elif pos_tabela >= 17:

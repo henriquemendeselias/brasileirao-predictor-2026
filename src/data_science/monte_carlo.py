@@ -27,6 +27,11 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 import pandas as pd
 
+from src.data_engineering.clubes import (
+    CARTOES_AMARELOS_POR_NOME,
+    CARTOES_VERMELHOS_POR_NOME,
+)
+
 
 N_SIMULACOES_DEFAULT = 50_000
 _CACHE_LUT_POISSON: Dict[Tuple[float, ...], np.ndarray] = {}
@@ -77,6 +82,16 @@ def projetar_tabela_deterministica(
             "gols_pro": int(row["gols_pro"]),
             "gols_contra": int(row["gols_contra"]),
             "saldo_gols": int(row["saldo_gols"]),
+            "cartoes_vermelhos": int(
+                row["cartoes_vermelhos"]
+                if "cartoes_vermelhos" in row
+                else CARTOES_VERMELHOS_POR_NOME.get(clube, 0)
+            ),
+            "cartoes_amarelos": int(
+                row["cartoes_amarelos"]
+                if "cartoes_amarelos" in row
+                else CARTOES_AMARELOS_POR_NOME.get(clube, 0)
+            ),
             "forca_ataque_mandante": float(row["forca_ataque_mandante"]),
             "forca_defesa_mandante": float(row["forca_defesa_mandante"]),
             "forca_ataque_visitante": float(row["forca_ataque_visitante"]),
@@ -133,8 +148,16 @@ def projetar_tabela_deterministica(
 
     df_proj = pd.DataFrame(registros)
     df_proj = df_proj.sort_values(
-        by=["pontos", "vitorias", "saldo_gols", "gols_pro", "clube"],
-        ascending=[False, False, False, False, True],
+        by=[
+            "pontos",
+            "vitorias",
+            "saldo_gols",
+            "gols_pro",
+            "cartoes_vermelhos",
+            "cartoes_amarelos",
+            "clube",
+        ],
+        ascending=[False, False, False, False, True, True, True],
     ).reset_index(drop=True)
     df_proj.insert(0, "posicao", range(1, len(df_proj) + 1))
 
@@ -159,13 +182,13 @@ def definir_coluna_inteligente(
             "prob_objetivo": prob_titulo,
             "cor_badge": "amber",
         }
-    elif posicao <= 6:
+    elif posicao <= 7:
         return {
             "rotulo_objetivo": "Libertadores",
             "prob_objetivo": prob_libertadores,
             "cor_badge": "emerald",
         }
-    elif posicao <= 12:
+    elif posicao <= 13:
         return {
             "rotulo_objetivo": "Sul-Americana",
             "prob_objetivo": prob_sulamericana,
@@ -178,7 +201,7 @@ def definir_coluna_inteligente(
             "cor_badge": "rose",
         }
     else:
-        # 13º ao 16º com baixo risco de Z4: destaca a maior probabilidade ativa (Sula ou Permanência)
+        # 14º ao 16º com baixo risco de Z4: destaca a maior probabilidade ativa (Sula ou Permanência)
         if prob_sulamericana >= prob_rebaixamento and prob_sulamericana > 0.0:
             return {
                 "rotulo_objetivo": "Sul-Americana",
@@ -211,9 +234,9 @@ def _avaliar_impacto_clube_no_jogo(
     alvos = [
         ("Título", slice(0, 1), 1.5, "amber"),
         ("Risco Z4", slice(16, 20), 1.5, "rose"),
-        ("Libertadores", slice(0, 6), 1.2, "emerald"),
-        ("G4 Direto", slice(0, 4), 1.15, "emerald"),
-        ("Sul-Americana", slice(6, 12), 0.85, "sky"),
+        ("Libertadores", slice(0, 7), 1.2, "emerald"),
+        ("G5 Direto", slice(0, 5), 1.15, "emerald"),
+        ("Sul-Americana", slice(7, 13), 0.85, "sky"),
     ]
 
     melhor: Optional[Tuple[float, Dict[str, Any]]] = None
@@ -256,8 +279,8 @@ def _avaliar_impacto_clube_no_jogo(
         col_base = definir_coluna_inteligente(
             posicao=pos_base_clube,
             prob_titulo=float(dist_geral[0]),
-            prob_libertadores=float(dist_geral[0:6].sum()),
-            prob_sulamericana=float(dist_geral[6:12].sum()),
+            prob_libertadores=float(dist_geral[0:7].sum()),
+            prob_sulamericana=float(dist_geral[7:13].sum()),
             prob_rebaixamento=float(dist_geral[16:20].sum()),
             prob_posicao_exata=float(dist_geral[pos_base_clube - 1]),
         )
@@ -386,6 +409,25 @@ def executar_simulacao_monte_carlo(
             gols_m_sim[:, j_col] = float(gm_fixo)
             gols_v_sim[:, j_col] = float(gv_fixo)
 
+    # Ranking disciplinar para 5º e 6º critérios CBF (menor CV, menor CA, ordem alfabética)
+    cv_series = (
+        df_base["cartoes_vermelhos"]
+        if "cartoes_vermelhos" in df_base.columns
+        else df_base["clube"].map(CARTOES_VERMELHOS_POR_NOME).fillna(0)
+    )
+    ca_series = (
+        df_base["cartoes_amarelos"]
+        if "cartoes_amarelos" in df_base.columns
+        else df_base["clube"].map(CARTOES_AMARELOS_POR_NOME).fillna(0)
+    )
+    ordem_disciplinar = sorted(
+        range(n_clubes),
+        key=lambda i: (int(cv_series.iloc[i]), int(ca_series.iloc[i]), clubes[i]),
+    )
+    peso_disciplinar = np.zeros(n_clubes, dtype=np.float64)
+    for rank, idx_c in enumerate(ordem_disciplinar):
+        peso_disciplinar[idx_c] = float(n_clubes - rank)
+
     # Acumulação via BLAS float64 (mantissa exata de 53 bits comporta chaves de até ~9x10^15 sem perda;
     # nossa chave máxima é ~1.14x10^11) em apenas 2 multiplicações matriciais vetorizadas
     sg_base = gp_base - gc_base
@@ -394,7 +436,7 @@ def executar_simulacao_monte_carlo(
         + (vitorias_base.astype(np.float64) * 10_000_000.0)
         + ((sg_base.astype(np.float64) + 500.0) * 10_000.0)
         + (gp_base.astype(np.float64) * 25.0)
-        + (n_clubes - np.arange(n_clubes, dtype=np.float64))[None, :]
+        + peso_disciplinar[None, :]
     )
 
     incidencia_m = np.zeros((n_jogos, n_clubes), dtype=np.float64)
@@ -479,10 +521,10 @@ def executar_simulacao_monte_carlo(
         pos_projetada = int(row["posicao"])
 
         p_titulo = float(probs_posicoes[c_idx, 0])
-        p_g4 = float(np.sum(probs_posicoes[c_idx, 0:4]))
-        p_pre_liberta = float(np.sum(probs_posicoes[c_idx, 4:6]))
-        p_libertadores = float(np.sum(probs_posicoes[c_idx, 0:6]))
-        p_sulamericana = float(np.sum(probs_posicoes[c_idx, 6:12]))
+        p_g4 = float(np.sum(probs_posicoes[c_idx, 0:5]))
+        p_pre_liberta = float(np.sum(probs_posicoes[c_idx, 5:7]))
+        p_libertadores = float(np.sum(probs_posicoes[c_idx, 0:7]))
+        p_sulamericana = float(np.sum(probs_posicoes[c_idx, 7:13]))
         p_rebaixamento = float(np.sum(probs_posicoes[c_idx, 16:20]))
         p_pos_exata = float(probs_posicoes[c_idx, pos_projetada - 1])
 

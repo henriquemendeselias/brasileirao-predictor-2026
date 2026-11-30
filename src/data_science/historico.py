@@ -118,16 +118,16 @@ def _calcular_maior_prob_zona(
 ) -> Tuple[str, float]:
     """
     Identifica a faixa de classificação com maior probabilidade para o clube
-    entre Título/Libertadores (G6), Sul-Americana, Permanência (13º–16º) e Z4.
+    entre Título/Libertadores (G7), Sul-Americana, Permanência (14º–16º) e Z4.
     """
     faixas = [
-        (prob_libertadores, "Libertadores (G6)"),
+        (prob_libertadores, "Libertadores (G7)"),
         (prob_sulamericana, "Sul-Americana"),
-        (prob_permanencia, "Permanência (13º–16º)"),
+        (prob_permanencia, "Permanência (14º–16º)"),
         (prob_rebaixamento, "Rebaixamento (Z4)"),
     ]
     maior_valor, rotulo = max(faixas, key=lambda item: item[0])
-    if rotulo == "Libertadores (G6)" and prob_titulo >= 50.0:
+    if rotulo == "Libertadores (G7)" and prob_titulo >= 50.0:
         return "Título", round(prob_titulo, 2)
     return rotulo, round(maior_valor, 2)
 
@@ -172,9 +172,9 @@ def _calcular_projecoes_clubes_mc(
             probs_posicoes[c_idx, pos - 1] = 100.0
 
             p_tit = 100.0 if pos == 1 else 0.0
-            p_g4 = 100.0 if pos <= 4 else 0.0
-            p_lib = 100.0 if pos <= 6 else 0.0
-            p_sul = 100.0 if 7 <= pos <= 12 else 0.0
+            p_g4 = 100.0 if pos <= 5 else 0.0
+            p_lib = 100.0 if pos <= 7 else 0.0
+            p_sul = 100.0 if 8 <= pos <= 13 else 0.0
             p_z4 = 100.0 if pos >= 17 else 0.0
             col_int = definir_coluna_inteligente(
                 posicao=pos,
@@ -205,7 +205,7 @@ def _calcular_projecoes_clubes_mc(
         res = mapa_resumo[clube]
 
         dist_pos = probs_posicoes[c_idx, :]
-        p_permanencia = round(float(np.sum(dist_pos[12:16])), 2)
+        p_permanencia = round(float(np.sum(dist_pos[13:16])), 2)
         pos_mais_provavel = int(np.argmax(dist_pos) + 1)
         prob_pos_mais_provavel = round(float(np.max(dist_pos)), 2)
 

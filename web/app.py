@@ -53,16 +53,22 @@ DF_RESTANTES = carregar_jogos_restantes()
 METRICAS_LIGA = calcular_metricas_liga(DF_PARTIDAS)
 DF_TABELA_ATUAL = construir_tabela_e_forcas(DF_PARTIDAS, METRICAS_LIGA)
 DF_JOGOS_PREVISTOS = prever_todos_jogos_restantes(DF_RESTANTES, DF_TABELA_ATUAL, METRICAS_LIGA)
+POSICOES_BASE_POR_CLUBE = {
+    row["clube"]: int(row["posicao"]) for _, row in DF_TABELA_ATUAL.iterrows()
+}
 
 
 def recarregar_dados_em_memoria() -> None:
     """Recarrega os CSVs brutos e recalcula métricas, tabela e previsões em memória."""
-    global DF_PARTIDAS, DF_RESTANTES, METRICAS_LIGA, DF_TABELA_ATUAL, DF_JOGOS_PREVISTOS, CALENDARIO_38_RODADAS
+    global DF_PARTIDAS, DF_RESTANTES, METRICAS_LIGA, DF_TABELA_ATUAL, DF_JOGOS_PREVISTOS, CALENDARIO_38_RODADAS, POSICOES_BASE_POR_CLUBE
     DF_PARTIDAS = carregar_partidas_realizadas()
     DF_RESTANTES = carregar_jogos_restantes()
     METRICAS_LIGA = calcular_metricas_liga(DF_PARTIDAS)
     DF_TABELA_ATUAL = construir_tabela_e_forcas(DF_PARTIDAS, METRICAS_LIGA)
     DF_JOGOS_PREVISTOS = prever_todos_jogos_restantes(DF_RESTANTES, DF_TABELA_ATUAL, METRICAS_LIGA)
+    POSICOES_BASE_POR_CLUBE = {
+        row["clube"]: int(row["posicao"]) for _, row in DF_TABELA_ATUAL.iterrows()
+    }
     CALENDARIO_38_RODADAS = montar_calendario_38_rodadas()
 
 
@@ -156,40 +162,28 @@ def index():
     return render_template("index.html")
 
 
+@app.route("/panorama")
+def pagina_panorama():
+    return render_template("panorama.html")
+
+
 @app.route("/controle")
 def pagina_controle():
     return render_template("controle.html")
 
 
-@app.route("/api/estado", methods=["GET"])
-def obter_estado_inicial():
-    """
-    Retorna o estado inicial do simulador:
-    - Tabela atual (com os 339 jogos concluídos + probabilidades iniciais de Monte Carlo)
-    - Calendário completo da 1ª à 38ª rodada
-    - Rodada inicial padrão (35ª Rodada)
-    """
-    resultado_mc = executar_simulacao_monte_carlo(
-        df_tabela_atual=DF_TABELA_ATUAL,
-        df_jogos_previstos=DF_JOGOS_PREVISTOS,
-        placares_manuais={},
-        n_simulacoes=50_000,
-        seed=None,
-        incluir_resumo_df=False,
-    )
-    probs_posicoes = resultado_mc["matriz_posicoes_prob"]
-    mapa_idx_mc = {c: i for i, c in enumerate(resultado_mc["clubes_ordem"])}
-
-    # Monta a tabela inicial exibindo os 339 jogos reais, mas já acompanhada das probabilidades base
-    tabela_inicial = []
-    for _, row in DF_TABELA_ATUAL.iterrows():
+def _serializar_linhas_tabela(df_tabela, probs_posicoes: np.ndarray, mapa_idx_mc: Dict[str, int]) -> list:
+    """Serializa a tabela de classificação enriquecida com G7, cartões e deltas de posição."""
+    linhas = []
+    for _, row in df_tabela.iterrows():
         clube = row["clube"]
         pos = int(row["posicao"])
+        pos_base = int(POSICOES_BASE_POR_CLUBE.get(clube, pos))
         c_idx = mapa_idx_mc[clube]
 
         p_titulo = round(float(probs_posicoes[c_idx, 0]), 2)
-        p_libertadores = round(float(np.sum(probs_posicoes[c_idx, 0:6])), 2)
-        p_sulamericana = round(float(np.sum(probs_posicoes[c_idx, 6:12])), 2)
+        p_libertadores = round(float(np.sum(probs_posicoes[c_idx, 0:7])), 2)
+        p_sulamericana = round(float(np.sum(probs_posicoes[c_idx, 7:13])), 2)
         p_rebaixamento = round(float(np.sum(probs_posicoes[c_idx, 16:20])), 2)
         prob_pos_atual = round(float(probs_posicoes[c_idx, pos - 1]), 2)
 
@@ -202,9 +196,11 @@ def obter_estado_inicial():
             prob_posicao_exata=prob_pos_atual,
         )
 
-        tabela_inicial.append(
+        linhas.append(
             {
                 "posicao": pos,
+                "posicao_base": pos_base,
+                "delta_posicao": pos_base - pos,
                 "clube": clube,
                 "sigla": row["sigla"],
                 "pontos": int(row["pontos"]),
@@ -215,6 +211,8 @@ def obter_estado_inicial():
                 "gols_pro": int(row["gols_pro"]),
                 "gols_contra": int(row["gols_contra"]),
                 "saldo_gols": int(row["saldo_gols"]),
+                "cartoes_vermelhos": int(row["cartoes_vermelhos"]),
+                "cartoes_amarelos": int(row["cartoes_amarelos"]),
                 "aproveitamento": float(row["aproveitamento"]),
                 "prob_titulo": p_titulo,
                 "prob_libertadores": p_libertadores,
@@ -225,6 +223,28 @@ def obter_estado_inicial():
                 "cor_coluna_inteligente": col_int["cor_badge"],
             }
         )
+    return linhas
+
+
+@app.route("/api/estado", methods=["GET"])
+def obter_estado_inicial():
+    """
+    Retorna o estado inicial do simulador:
+    - Tabela atual (jogos concluídos + probabilidades iniciais de Monte Carlo)
+    - Calendário completo da 1ª à 38ª rodada
+    - Rodada inicial padrão
+    """
+    resultado_mc = executar_simulacao_monte_carlo(
+        df_tabela_atual=DF_TABELA_ATUAL,
+        df_jogos_previstos=DF_JOGOS_PREVISTOS,
+        placares_manuais={},
+        n_simulacoes=50_000,
+        seed=None,
+        incluir_resumo_df=False,
+    )
+    probs_posicoes = resultado_mc["matriz_posicoes_prob"]
+    mapa_idx_mc = {c: i for i, c in enumerate(resultado_mc["clubes_ordem"])}
+    tabela_inicial = _serializar_linhas_tabela(DF_TABELA_ATUAL, probs_posicoes, mapa_idx_mc)
 
     return jsonify(
         {
@@ -336,49 +356,7 @@ def simular_campeonato():
         preencher_restantes_com_provavel=False,
     )
 
-    tabela_saida = []
-    for _, row in df_tabela_calculada.iterrows():
-        clube = row["clube"]
-        pos = int(row["posicao"])
-        c_idx = mapa_idx_mc[clube]
-
-        p_titulo = round(float(probs_posicoes[c_idx, 0]), 2)
-        p_libertadores = round(float(np.sum(probs_posicoes[c_idx, 0:6])), 2)
-        p_sulamericana = round(float(np.sum(probs_posicoes[c_idx, 6:12])), 2)
-        p_rebaixamento = round(float(np.sum(probs_posicoes[c_idx, 16:20])), 2)
-        prob_pos_atual = round(float(probs_posicoes[c_idx, pos - 1]), 2)
-
-        col_int = definir_coluna_inteligente(
-            posicao=pos,
-            prob_titulo=p_titulo,
-            prob_libertadores=p_libertadores,
-            prob_sulamericana=p_sulamericana,
-            prob_rebaixamento=p_rebaixamento,
-            prob_posicao_exata=prob_pos_atual,
-        )
-        tabela_saida.append(
-            {
-                "posicao": pos,
-                "clube": clube,
-                "sigla": row["sigla"],
-                "pontos": int(row["pontos"]),
-                "jogos": int(row["jogos"]),
-                "vitorias": int(row["vitorias"]),
-                "empates": int(row["empates"]),
-                "derrotas": int(row["derrotas"]),
-                "gols_pro": int(row["gols_pro"]),
-                "gols_contra": int(row["gols_contra"]),
-                "saldo_gols": int(row["saldo_gols"]),
-                "aproveitamento": float(row["aproveitamento"]),
-                "prob_titulo": p_titulo,
-                "prob_libertadores": p_libertadores,
-                "prob_sulamericana": p_sulamericana,
-                "prob_rebaixamento": p_rebaixamento,
-                "rotulo_coluna_inteligente": col_int["rotulo_objetivo"],
-                "valor_coluna_inteligente": col_int["prob_objetivo"],
-                "cor_coluna_inteligente": col_int["cor_badge"],
-            }
-        )
+    tabela_saida = _serializar_linhas_tabela(df_tabela_calculada, probs_posicoes, mapa_idx_mc)
 
     return jsonify(
         {
