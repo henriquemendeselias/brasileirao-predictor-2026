@@ -331,8 +331,10 @@ def gerar_snapshot_estado_atual(
     if not rotulo:
         if jogos_realizados == 339:
             rotulo = f"Snapshot #{id_snapshot} · Pós-34ª Rodada (339/380)"
-        elif jogos_realizados == 364:
-            rotulo = f"Snapshot #{id_snapshot} · 37ª Rodada Parcial (364/380)"
+        elif jogos_realizados == 370:
+            rotulo = f"Snapshot #{id_snapshot} · Pós-37ª Rodada (370/380)"
+        elif jogos_realizados == 380:
+            rotulo = f"Snapshot #{id_snapshot} · Pós-38ª Rodada (380/380)"
         else:
             rotulo = f"Snapshot #{id_snapshot} · {jogos_realizados}/380 jogos"
 
@@ -360,8 +362,9 @@ def salvar_ou_atualizar_snapshot(
     caminho: Path = SNAPSHOTS_PATH,
 ) -> Dict[str, Any]:
     """
-    Persiste um novo snapshot no histórico caso ainda não exista registro para a
-    quantidade atual de jogos realizados (ou sempre que `forcar_novo=True`).
+    Persiste um novo snapshot no histórico apenas ao fim de uma rodada completa
+    (todos os clubes com o mesmo número de jogos) e quando ainda não existir registro
+    para a quantidade atual de jogos realizados (ou sempre que `forcar_novo=True`).
     """
     historico = carregar_historico_snapshots(caminho)
     snapshots = historico["snapshots"]
@@ -371,6 +374,10 @@ def salvar_ou_atualizar_snapshot(
         for snap in snapshots:
             if int(snap.get("jogos_realizados_na_epoca", -1)) == jogos_atuais:
                 return snap
+
+        rodada_completa = int(df_tabela["jogos"].nunique()) == 1
+        if not rodada_completa and snapshots:
+            return snapshots[-1]
 
     novo_id = max((int(s.get("id_snapshot", 0)) for s in snapshots), default=0) + 1
     novo_snapshot = gerar_snapshot_estado_atual(
