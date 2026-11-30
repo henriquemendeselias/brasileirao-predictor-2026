@@ -14,7 +14,8 @@ Valida:
    - Matriz de probabilidades 9x9 (k_max=8) com soma próxima de 1.0 (> 0.999) e soma 1X2 normalizada == 100%.
 3. Ciência de Dados (Simulação de Monte Carlo):
    - Soma das probabilidades de título entre os 20 clubes == 100%.
-   - Soma das probabilidades de Libertadores (G6) == 600%, Sul-Americana == 600%, Z4 == 400%.
+   - Soma das probabilidades de Libertadores (G7) == 700%, Sul-Americana (8º–13º) == 600%, Z4 == 400%.
+   - Desempate disciplinar pelos cartões vermelhos (CV) e amarelos (CA).
    - Respeito absoluto aos placares travados manualmente pelo usuário (`placares_manuais`).
 """
 
@@ -32,7 +33,10 @@ from src.data_science.historico import (
     auditar_snapshot_contra_base_atual,
     gerar_snapshot_estado_atual,
 )
-from src.data_science.monte_carlo import executar_simulacao_monte_carlo
+from src.data_science.monte_carlo import (
+    executar_simulacao_monte_carlo,
+    projetar_tabela_deterministica,
+)
 from src.data_science.poisson import (
     K_MAX_DEFAULT,
     prever_confronto_poisson,
@@ -123,7 +127,7 @@ class TestSimuladorBrasileirao(unittest.TestCase):
 
         self.assertTrue((df_res["jogos"] == 38).all())
         self.assertAlmostEqual(float(df_res["prob_titulo"].sum()), 100.0, delta=0.1)
-        self.assertAlmostEqual(float(df_res["prob_libertadores"].sum()), 600.0, delta=0.1)
+        self.assertAlmostEqual(float(df_res["prob_libertadores"].sum()), 700.0, delta=0.1)
         self.assertAlmostEqual(float(df_res["prob_sulamericana"].sum()), 600.0, delta=0.1)
         self.assertAlmostEqual(float(df_res["prob_rebaixamento"].sum()), 400.0, delta=0.1)
 
@@ -308,6 +312,107 @@ class TestSimuladorBrasileirao(unittest.TestCase):
         self.assertIn("trajetoria_snapshots", dados)
         self.assertGreaterEqual(len(dados["trajetoria_snapshots"]["marcos"]), 1)
         self.assertEqual(len(dados["trajetoria_snapshots"]["clubes"]), 20)
+
+    def test_07_desempate_cartoes_g7_e_deltas_api(self):
+        """Valida desempate oficial por CV/CA (Grêmio 1x0 Mirassol), G7 e campos da API."""
+        from web.app import app
+
+        df_previstos = prever_todos_jogos_restantes(
+            self.df_restantes, self.df_tabela, self.metricas
+        )
+        jogo_gre_mir = df_previstos[
+            (df_previstos["mandante"] == "Grêmio")
+            & (df_previstos["visitante"] == "Mirassol")
+        ].iloc[0]
+        id_gre_mir = int(jogo_gre_mir["id_jogo"])
+
+        # Vitória do Grêmio por 1x0 iguala ambos em 44 pts, 11V, -8 SG e 42 GP:
+        # Mirassol (10 CV, 95 CA) deve ficar à frente de Grêmio (10 CV, 96 CA).
+        df_proj = projetar_tabela_deterministica(
+            df_tabela_atual=self.df_tabela,
+            df_jogos_previstos=df_previstos,
+            placares_manuais={id_gre_mir: (1, 0)},
+            preencher_restantes_com_provavel=False,
+        )
+        pos_mir = int(df_proj[df_proj["sigla"] == "MIR"].iloc[0]["posicao"])
+        pos_gre = int(df_proj[df_proj["sigla"] == "GRE"].iloc[0]["posicao"])
+        self.assertLess(pos_mir, pos_gre)
+
+        # Valida também o desempate por CV/CA dentro da chave vetorizada de Monte Carlo
+        todos_travados = {
+            int(row["id_jogo"]): (1, 0) if int(row["id_jogo"]) == id_gre_mir else (0, 0)
+            for _, row in df_previstos.iterrows()
+        }
+        res_mc_travado = executar_simulacao_monte_carlo(
+            df_tabela_atual=self.df_tabela,
+            df_jogos_previstos=df_previstos,
+            placares_manuais=todos_travados,
+            n_simulacoes=200,
+            seed=42,
+        )
+        df_mc_trav = res_mc_travado["df_resumo"]
+        mc_pos_mir = int(df_mc_trav[df_mc_trav["sigla"] == "MIR"].iloc[0]["posicao"])
+        mc_pos_gre = int(df_mc_trav[df_mc_trav["sigla"] == "GRE"].iloc[0]["posicao"])
+        self.assertLess(mc_pos_mir, mc_pos_gre)
+
+        client = app.test_client()
+        resp_estado = client.get("/api/estado")
+        self.assertEqual(resp_estado.status_code, 200)
+        tab_estado = resp_estado.get_json()["tabela"]
+        self.assertEqual(len(tab_estado), 20)
+        for item in tab_estado:
+            self.assertIn("posicao_base", item)
+            self.assertIn("delta_posicao", item)
+            self.assertIn("cartoes_vermelhos", item)
+            self.assertIn("cartoes_amarelos", item)
+            self.assertEqual(item["delta_posicao"], 0)
+        self.assertAlmostEqual(sum(r["prob_libertadores"] for r in tab_estado), 700.0, delta=0.5)
+        self.assertAlmostEqual(sum(r["prob_sulamericana"] for r in tab_estado), 600.0, delta=0.5)
+
+        resp_sim = client.post(
+            "/api/simular",
+            json={
+                "placares_manuais": {str(id_gre_mir): [1, 0]},
+                "placares_simulados": {},
+                "modo": "manual",
+            },
+        )
+        self.assertEqual(resp_sim.status_code, 200)
+        tab_sim = resp_sim.get_json()["tabela"]
+        for item in tab_sim:
+            self.assertEqual(item["delta_posicao"], item["posicao_base"] - item["posicao"])
+        self.assertTrue(any(item["delta_posicao"] != 0 for item in tab_sim))
+
+    def test_08_paginas_home_e_panorama(self):
+        """Valida renderização da nova Topbar, remoção do Panorama da Home e rota /panorama."""
+        from web.app import app
+
+        client = app.test_client()
+
+        resp_home = client.get("/")
+        self.assertEqual(resp_home.status_code, 200)
+        html_home = resp_home.get_data(as_text=True)
+        self.assertIn('class="topnav"', html_home)
+        self.assertIn('id="btn-simular-mc"', html_home)
+        self.assertIn('id="contador-palpites"', html_home)
+        self.assertNotIn('id="secao-panorama-z4"', html_home)
+
+        resp_panorama = client.get("/panorama")
+        self.assertEqual(resp_panorama.status_code, 200)
+        html_panorama = resp_panorama.get_data(as_text=True)
+        self.assertIn('aria-current="page"', html_panorama)
+        self.assertIn('data-zona="z4"', html_panorama)
+        self.assertIn('data-zona="liberta"', html_panorama)
+        self.assertIn('data-zona="sula"', html_panorama)
+        self.assertIn('js/panorama.js', html_panorama)
+
+        resp_controle = client.get("/controle")
+        self.assertEqual(resp_controle.status_code, 200)
+        html_controle = resp_controle.get_data(as_text=True)
+        self.assertIn('class="topnav"', html_controle)
+        self.assertIn('aria-current="page"', html_controle)
+        self.assertIn('Libertadores (G7)', html_controle)
+        self.assertIn('id="select-snapshot"', html_controle)
 
 
 if __name__ == "__main__":
