@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Panorama da 38ª Rodada | Preditor do Brasileirão 2026</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/logo_brasileirao.png') }}" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+  <script>
+    (function () {
+      const temaSalvo = localStorage.getItem("tema_preditor_2026");
+      if (temaSalvo === "dark") {
+        document.documentElement.setAttribute("data-theme", "dark");
+      }
+    })();
+  </script>
+</head>
+<body>
+  {% set pagina_ativa = 'panorama' %}
+  {% include '_topbar.html' %}
+
+  <main class="panorama-layout">
+    <header class="panorama-hero">
+      <div class="panorama-hero-text">
+        <h1>Panorama da 38ª Rodada</h1>
+        <p>Cenários combinatórios por zona · Clique em qualquer linha para abrir no Simulador</p>
+      </div>
+      <div class="zone-tabs" role="tablist" aria-label="Selecionar zona do campeonato">
+        <button type="button" class="zone-tab is-active" data-zona="z4" role="tab" aria-selected="true">
+          <span class="legend-pill pill-z4" aria-hidden="true"></span>
+          <span>Rebaixamento (Z4)</span>
+        </button>
+        <button type="button" class="zone-tab" data-zona="liberta" role="tab" aria-selected="false">
+          <span class="legend-pill pill-liberta" aria-hidden="true"></span>
+          <span>Libertadores (G7)</span>
+        </button>
+        <button type="button" class="zone-tab" data-zona="sula" role="tab" aria-selected="false">
+          <span class="legend-pill pill-sula" aria-hidden="true"></span>
+          <span>Sul-Americana</span>
+        </button>
+      </div>
+    </header>
+
+    <div id="panorama-conteudo" class="pan-section-stack" aria-live="polite">
+      <section class="left-panel pan-loading-card">
+        <p>Calculando cenários da 38ª rodada…</p>
+      </section>
+    </div>
+  </main>
+
+  <script src="{{ url_for('static', filename='js/panorama.js') }}"></script>
+</body>
+</html>
