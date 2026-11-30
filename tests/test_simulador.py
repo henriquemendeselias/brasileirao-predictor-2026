@@ -49,9 +49,9 @@ class TestSimuladorBrasileirao(unittest.TestCase):
         cls.df_tabela = construir_tabela_e_forcas(cls.df_partidas, cls.metricas)
 
     def test_01_integridade_campeonato_380_jogos(self):
-        """Garante que os jogos realizados (364) + restantes (16) fecham os 380 jogos de 20 clubes."""
-        self.assertEqual(len(self.df_partidas), 364)
-        self.assertEqual(len(self.df_restantes), 16)
+        """Garante que os jogos realizados (370) + restantes (10) fecham os 380 jogos de 20 clubes."""
+        self.assertEqual(len(self.df_partidas), 370)
+        self.assertEqual(len(self.df_restantes), 10)
         self.assertEqual(len(self.df_partidas) + len(self.df_restantes), 380)
         self.assertEqual(len(self.df_tabela), 20)
 
@@ -162,13 +162,21 @@ class TestSimuladorBrasileirao(unittest.TestCase):
             n_simulacoes=2000,
             seed=42,
         )
-        self.assertEqual(snapshot["jogos_realizados_na_epoca"], 364)
-        self.assertEqual(len(snapshot["previsoes_poisson"]), 16)
+        self.assertEqual(snapshot["jogos_realizados_na_epoca"], 370)
+        self.assertEqual(len(snapshot["previsoes_poisson"]), 10)
         self.assertEqual(len(snapshot["projecao_monte_carlo"]), 20)
 
-        # Seleciona 2 partidas futuras: uma com placar exato previsto e outra com zebra
-        prev_exato = snapshot["previsoes_poisson"][0]
-        prev_zebra = snapshot["previsoes_poisson"][1]
+        # Seleciona 2 partidas futuras: uma com placar exato alinhado à tendência 1X2 e outra com zebra
+        prev_exato = next(
+            p
+            for p in snapshot["previsoes_poisson"]
+            if p["desfecho_placar_provavel"] == p["tendencia_1x2"]
+        )
+        prev_zebra = next(
+            p
+            for p in snapshot["previsoes_poisson"]
+            if p["chave_jogo"] != prev_exato["chave_jogo"]
+        )
 
         gm_exato = int(prev_exato["gols_mandante_provavel"])
         gv_exato = int(prev_exato["gols_visitante_provavel"])
@@ -228,8 +236,8 @@ class TestSimuladorBrasileirao(unittest.TestCase):
         ]
         df_restantes_novo = self.df_restantes.loc[mascara_restantes].reset_index(drop=True)
 
-        self.assertEqual(len(df_partidas_novo), 366)
-        self.assertEqual(len(df_restantes_novo), 14)
+        self.assertEqual(len(df_partidas_novo), 372)
+        self.assertEqual(len(df_restantes_novo), 8)
 
         metricas_novas = calcular_metricas_liga(df_partidas_novo)
         df_tabela_nova = construir_tabela_e_forcas(df_partidas_novo, metricas_novas)
@@ -245,7 +253,7 @@ class TestSimuladorBrasileirao(unittest.TestCase):
         kpis = auditoria["kpis"]
         self.assertEqual(kpis["total_auditados"], 2)
         self.assertEqual(kpis["acertos_placar_exato"], 1)
-        self.assertEqual(kpis["total_pendentes"], 14)
+        self.assertEqual(kpis["total_pendentes"], 8)
         self.assertIsNotNone(kpis["media_brier_score"])
         self.assertIsNotNone(kpis["brier_skill_score"])
         self.assertIsNotNone(kpis["media_rps"])
@@ -284,7 +292,7 @@ class TestSimuladorBrasileirao(unittest.TestCase):
         self.assertEqual(resp_estado.status_code, 200)
         dados_estado = resp_estado.get_json()
         self.assertIn("impacto_partidas", dados_estado)
-        self.assertEqual(len(dados_estado["impacto_partidas"]), 16)
+        self.assertEqual(len(dados_estado["impacto_partidas"]), 10)
 
         resp_api_controle = client.get("/api/controle")
         self.assertEqual(resp_api_controle.status_code, 200)
@@ -297,6 +305,9 @@ class TestSimuladorBrasileirao(unittest.TestCase):
         self.assertIn("media_brier_score", dados["auditoria"]["kpis"])
         self.assertIn("partidas_auditadas", dados["auditoria"])
         self.assertEqual(len(dados["auditoria"]["comparativo_monte_carlo"]), 20)
+        self.assertIn("trajetoria_snapshots", dados)
+        self.assertGreaterEqual(len(dados["trajetoria_snapshots"]["marcos"]), 1)
+        self.assertEqual(len(dados["trajetoria_snapshots"]["clubes"]), 20)
 
 
 if __name__ == "__main__":
