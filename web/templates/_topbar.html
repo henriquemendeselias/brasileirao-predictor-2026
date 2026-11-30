@@ -1,0 +1,45 @@
+<header class="topbar">
+  <div class="topbar-container">
+    <a href="/" class="brand-wrap" aria-label="Preditor do Brasileirão 2026">
+      <img src="{{ url_for('static', filename='img/logo_brasileirao.png') }}" alt="" class="brand-logo" />
+      <span class="brand-name">Preditor do Brasileirão</span>
+      <span class="brand-year">2026</span>
+    </a>
+
+    <nav class="topnav" aria-label="Páginas">
+      <a href="/" class="topnav-link{% if pagina_ativa == 'simulador' %} is-active{% endif %}"{% if pagina_ativa == 'simulador' %} aria-current="page"{% endif %}>Simulador</a>
+      <a href="/panorama" class="topnav-link{% if pagina_ativa == 'panorama' %} is-active{% endif %}"{% if pagina_ativa == 'panorama' %} aria-current="page"{% endif %}>Panorama</a>
+      <a href="/controle" class="topnav-link{% if pagina_ativa == 'historico' %} is-active{% endif %}"{% if pagina_ativa == 'historico' %} aria-current="page"{% endif %}>Histórico</a>
+    </nav>
+
+    <div class="topbar-utils">
+      {% if pagina_ativa == 'simulador' %}
+      <button id="btn-compartilhar" type="button" class="btn-theme-icon btn-share-icon" title="Copiar link da simulação com seus palpites" aria-label="Copiar link da simulação">
+        <svg class="icon-link" xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+          <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+        </svg>
+        <svg class="icon-check" xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="20 6 9 17 4 12"></polyline>
+        </svg>
+      </button>
+      {% endif %}
+      <button id="btn-tema" type="button" class="btn-theme-icon" title="Alternar entre Modo Claro e Modo Escuro" aria-label="Alternar tema">
+        <svg class="icon-moon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+        </svg>
+        <svg class="icon-sun" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="5"></circle>
+          <line x1="12" y1="1" x2="12" y2="3"></line>
+          <line x1="12" y1="21" x2="12" y2="23"></line>
+          <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+          <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+          <line x1="1" y1="12" x2="3" y2="12"></line>
+          <line x1="21" y1="12" x2="23" y2="12"></line>
+          <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+          <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+</header>
