@@ -18,6 +18,8 @@ from typing import Dict, Tuple
 import pandas as pd
 
 from src.data_engineering.clubes import (
+    CARTOES_AMARELOS_POR_NOME,
+    CARTOES_VERMELHOS_POR_NOME,
     ESTADIO_POR_NOME,
     SIGLA_POR_NOME,
     padronizar_nome_clube,
@@ -35,7 +37,7 @@ def carregar_partidas_realizadas(caminho_csv: Path = RAW_DIR / "BRA.csv") -> pd.
     Lê o dataset bruto `BRA.csv` filtrando exclusivamente as colunas de interesse
     (descartando as colunas de odds na leitura) e padroniza clubes, siglas e estádios.
     """
-    colunas_indices = [3, 4, 5, 6, 7, 8, 9, 10]
+    colunas_indices = [3, 4, 5, 6, 7, 8, 9, 10, 26, 27, 28, 29]
     nomes_colunas = [
         "rodada",
         "data",
@@ -45,6 +47,10 @@ def carregar_partidas_realizadas(caminho_csv: Path = RAW_DIR / "BRA.csv") -> pd.
         "gols_mandante",
         "gols_visitante",
         "resultado",
+        "ca_mandante",
+        "ca_visitante",
+        "cv_mandante",
+        "cv_visitante",
     ]
 
     df = pd.read_csv(
@@ -64,6 +70,10 @@ def carregar_partidas_realizadas(caminho_csv: Path = RAW_DIR / "BRA.csv") -> pd.
     df["gols_mandante"] = df["gols_mandante"].astype(int)
     df["gols_visitante"] = df["gols_visitante"].astype(int)
     df["resultado"] = df["resultado"].astype(str).str.strip()
+    df["ca_mandante"] = pd.to_numeric(df["ca_mandante"], errors="coerce").fillna(0).astype(int)
+    df["ca_visitante"] = pd.to_numeric(df["ca_visitante"], errors="coerce").fillna(0).astype(int)
+    df["cv_mandante"] = pd.to_numeric(df["cv_mandante"], errors="coerce").fillna(0).astype(int)
+    df["cv_visitante"] = pd.to_numeric(df["cv_visitante"], errors="coerce").fillna(0).astype(int)
 
     # Enriquecimento com siglas e estádio sede do mandante
     df["sigla_mandante"] = df["mandante"].map(SIGLA_POR_NOME)
@@ -169,6 +179,13 @@ def construir_tabela_e_forcas(
         gc = gc_casa + gc_fora
         sg = gp - gc
 
+        if {"cv_mandante", "cv_visitante", "ca_mandante", "ca_visitante"}.issubset(df_partidas.columns):
+            cartoes_vermelhos = int(jogos_casa["cv_mandante"].sum() + jogos_fora["cv_visitante"].sum())
+            cartoes_amarelos = int(jogos_casa["ca_mandante"].sum() + jogos_fora["ca_visitante"].sum())
+        else:
+            cartoes_vermelhos = CARTOES_VERMELHOS_POR_NOME[clube]
+            cartoes_amarelos = CARTOES_AMARELOS_POR_NOME[clube]
+
         aproveitamento = round((pontos / (j_total * 3)) * 100, 1) if j_total > 0 else 0.0
 
         # Médias por mando de campo
@@ -203,6 +220,8 @@ def construir_tabela_e_forcas(
                 "gols_pro": gp,
                 "gols_contra": gc,
                 "saldo_gols": sg,
+                "cartoes_vermelhos": cartoes_vermelhos,
+                "cartoes_amarelos": cartoes_amarelos,
                 "aproveitamento": aproveitamento,
                 "jogos_casa": j_casa,
                 "gp_casa": gp_casa,
@@ -221,10 +240,18 @@ def construir_tabela_e_forcas(
 
     df_tabela = pd.DataFrame(registros)
 
-    # Ordenação pelos 4 critérios oficiais da CBF
+    # Ordenação pelos 6 critérios oficiais da CBF (P > V > SG > GP > Menor CV > Menor CA)
     df_tabela = df_tabela.sort_values(
-        by=["pontos", "vitorias", "saldo_gols", "gols_pro", "clube"],
-        ascending=[False, False, False, False, True],
+        by=[
+            "pontos",
+            "vitorias",
+            "saldo_gols",
+            "gols_pro",
+            "cartoes_vermelhos",
+            "cartoes_amarelos",
+            "clube",
+        ],
+        ascending=[False, False, False, False, True, True, True],
     ).reset_index(drop=True)
 
     df_tabela.insert(0, "posicao", range(1, len(df_tabela) + 1))
@@ -276,6 +303,8 @@ if __name__ == "__main__":
         "gols_pro",
         "gols_contra",
         "saldo_gols",
+        "cartoes_vermelhos",
+        "cartoes_amarelos",
         "aproveitamento",
     ]
     print(tabela[colunas_exibicao].to_string(index=False))
